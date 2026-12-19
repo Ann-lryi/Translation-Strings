@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Dịch Tài Nguyên APK</string>
+    <string name="subtitle">Dịch strings.xml / arrays / plurals sang tiếng Việt bằng AI chạy ngay trên máy (miễn phí, không cần API key — chỉ cần mạng lần đầu để tải mô hình ~60MB).</string>
+    <string name="pick_folder">1. Chọn thư mục values/ chứa tệp XML</string>
+    <string name="no_folder">Chưa chọn thư mục.</string>
+    <string name="scanning">Đang quét tệp…</string>
+    <string name="no_res_files">Không tìm thấy tệp tài nguyên nào trong thư mục này. Hãy chọn thư mục values/ đã giải nén từ APK.</string>
+    <string name="summary_fmt">Đã quét %1$d tệp • %2$d chuỗi cần dịch • %3$d đã dịch xong</string>
+    <string name="file_row_fmt">%1$d chuỗi • %2$d đã dịch</string>
+    <string name="source_language">2. Ngôn ngữ nguồn của tệp gốc:</string>
+    <string name="retranslate">Dịch lại cả những chuỗi đã dịch trước đó</string>
+    <string name="start_translate">3. Bắt đầu dịch</string>
+    <string name="clear_progress">Xóa tiến độ đã lưu</string>
+    <string name="pipeline_note">Quy trình an toàn aapt: giữ nguyên tham chiếu tài nguyên, giữ đúng placeholder định dạng, escape dấu nháy đơn/kép, xử lý ký tự phần trăm, giữ nguyên tag xliff và entity. Tiến độ tự lưu — thoát app rồi mở lại vẫn dịch tiếp phần còn lại.</string>
+
+    <string name="checking_model">Đang kiểm tra mô hình dịch… (lần đầu cần mạng để tải, mỗi ngôn ngữ ~30MB)</string>
+    <string name="model_error">Không tải được mô hình dịch. Vui lòng kết nối mạng rồi bấm “Tiếp tục”.</string>
+    <string name="parsing_files">Đang đọc tệp XML…</string>
+    <string name="running">Đang dịch…</string>
+    <string name="paused">Đã tạm dừng — tiến độ đã lưu</string>
+    <string name="stopped">Đã dừng — tiến độ đã lưu. Bấm “Tiếp tục” để dịch tiếp.</string>
+    <string name="finished">Hoàn tất!</string>
+    <string name="progress_fmt">Đã dịch %1$d / %2$d chuỗi (%3$d%%) • %4$s chuỗi/phút • còn ~%5$s</string>
+    <string name="failed_suffix">lỗi: %1$d</string>
+    <string name="eta_under_1m">dưới 1 phút</string>
+    <string name="eta_minutes">%1$d phút</string>
+    <string name="eta_hours">%1$dh %2$dp</string>
+
+    <string name="pause">Tạm dừng</string>
+    <string name="resume">Tiếp tục</string>
+    <string name="stop">Dừng lại</string>
+    <string name="export_values_vi">Xuất thư mục values-vi/</string>
+    <string name="exporting">Đang xuất…</string>
+    <string name="export_done">Đã xuất %1$d tệp.</string>
+    <string name="export_ok_title">Xuất thành công</string>
+    <string name="export_ok_msg">Đã ghi %1$d tệp vào thư mục values-vi/. Dùng MT Manager (hoặc trình quản lý tệp) copy thư mục này vào res/ của APK rồi đóng gói lại.</string>
+    <string name="export_fallback_title">Xuất vào bộ nhớ ứng dụng</string>
+    <string name="export_fallback_msg">Không ghi được vào thư mục đã chọn. Đã lưu %1$d tệp vào Android/data/com.zai.apktranslator/files/values-vi/ — dùng MT Manager để lấy.</string>
+    <string name="done_title">Hoàn tất dịch</string>
+    <string name="done_msg">Đã dịch xong %1$d chuỗi (lỗi: %2$d).\n\nBấm “Xuất thư mục values-vi/” để ghi kết quả ra bộ nhớ.</string>
+    <string name="confirm_clear">Xóa toàn bộ tiến độ đã lưu? Mọi chuỗi đã dịch sẽ phải dịch lại.</string>
+    <string name="confirm_stop">Dừng dịch bây giờ? Tiến độ hiện tại sẽ được lưu và có thể dịch tiếp sau.</string>
+    <string name="yes">Đồng ý</string>
+    <string name="cancel">Hủy</string>
+</resources>
