@@ -186,6 +186,8 @@ class TranslationActivity : AppCompatActivity() {
         startTime = System.currentTimeMillis()
         doneCount.set(0)
         failCount.set(0)
+        MlKitTranslator.totalResults.set(0)
+        MlKitTranslator.suspiciousResults.set(0)
 
         val jobs = ArrayList<TranslatableUnit>()
         var base = 0
@@ -249,9 +251,16 @@ class TranslationActivity : AppCompatActivity() {
         state = STATE_DONE
         updateButtons()
         txtStatus.text = getString(R.string.finished)
+        // Canh bao neu ML Kit tra ve ket qua bat thuong (loi module dich tren may)
+        val suspicious = MlKitTranslator.suspiciousResults.get()
+        val message = if (suspicious > 0) {
+            getString(R.string.done_msg_null_fmt, doneCount.get(), failCount.get(), suspicious)
+        } else {
+            getString(R.string.done_msg, doneCount.get(), failCount.get())
+        }
         AlertDialog.Builder(this)
             .setTitle(R.string.done_title)
-            .setMessage(getString(R.string.done_msg, doneCount.get(), failCount.get()))
+            .setMessage(message)
             .setPositiveButton(android.R.string.ok, null)
             .show()
     }

@@ -39,6 +39,7 @@
     <string name="export_fallback_msg">Không ghi được vào thư mục đã chọn. Đã lưu %1$d tệp vào Android/data/com.zai.apktranslator/files/values-vi/ — dùng MT Manager để lấy.</string>
     <string name="done_title">Hoàn tất dịch</string>
     <string name="done_msg">Đã dịch xong %1$d chuỗi (lỗi: %2$d).\n\nBấm “Xuất thư mục values-vi/” để ghi kết quả ra bộ nhớ.</string>
+    <string name="done_msg_null_fmt">Đã dịch xong %1$d chuỗi (lỗi: %2$d).\n\nLưu ý: máy dịch ML Kit đã trả về %3$d kết quả bất thường (chuỗi “null”) — app đã tự bỏ qua và giữ bản gốc nên không làm hỏng tệp. Nếu hầu hết chuỗi không được dịch, module dịch của Google Play Services trên máy bạn đang lỗi: hãy cập nhật Google Play Services trên Play Store rồi bấm “Tiếp tục” để dịch tiếp phần còn lại.</string>
     <string name="confirm_clear">Xóa toàn bộ tiến độ đã lưu? Mọi chuỗi đã dịch sẽ phải dịch lại.</string>
     <string name="confirm_stop">Dừng dịch bây giờ? Tiến độ hiện tại sẽ được lưu và có thể dịch tiếp sau.</string>
     <string name="yes">Đồng ý</string>
