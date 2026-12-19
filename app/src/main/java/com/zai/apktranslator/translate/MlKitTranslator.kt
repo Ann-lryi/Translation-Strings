@@ -11,6 +11,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.tasks.await
 import kotlinx.coroutines.withContext
 import java.io.Closeable
+import java.util.concurrent.atomic.AtomicInteger
 
 /**
  * Bo may dich AI chay NGAY TREN MAY (ML Kit On-Device Translation):
@@ -22,6 +23,14 @@ class MlKitTranslator(
     private val sourceLang: String,
     private val targetLang: String = TranslateLanguage.VIETNAMESE
 ) : Closeable {
+
+    companion object {
+        // ML Kit tren mot so thiet bi co module Google Play Services bi loi:
+        // Task "thanh cong" nhung tra ve chuoi "null" thay van ban dich.
+        // App coi do la that bai (giu ban goc) va dem de canh bao nguoi dung.
+        val totalResults = AtomicInteger(0)
+        val suspiciousResults = AtomicInteger(0)
+    }
 
     private val translator = Translation.getClient(
         TranslatorOptions.Builder()
@@ -65,7 +74,15 @@ class MlKitTranslator(
     /** Dich 1 doan van ban thuan. Tra ve null neu ML Kit loi (worker se giu nguyen). */
     suspend fun translate(text: String): String? = withContext(Dispatchers.IO) {
         if (text.isBlank()) return@withContext text
-        runCatching { translator.translate(text).await() }.getOrNull()
+        val r = runCatching { translator.translate(text).await() }.getOrNull()
+        totalResults.incrementAndGet()
+        // Chuoi "null" hoac rong = loi module dich, tuyet doi khong dung lam ban dich.
+        if (r == null || r == "null" || r.isBlank()) {
+            suspiciousResults.incrementAndGet()
+            null
+        } else {
+            r
+        }
     }
 
     override fun close() {

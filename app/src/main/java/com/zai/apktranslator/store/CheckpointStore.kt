@@ -30,7 +30,11 @@ class CheckpointStore(context: Context) {
                     if (ln.isBlank()) continue
                     runCatching {
                         val obj = JSONObject(ln)
-                        map[obj.getString("k")] = obj.getString("v")
+                        val v = obj.getString("v")
+                        // Tu "chua" tien do cu: gia tri "null" la ket qua loi cua
+                        // ML Kit phien ban truoc -> bo qua de dich lai chuoi do.
+                        if (v == "null") return@runCatching
+                        map[obj.getString("k")] = v
                     }
                 }
             }
@@ -42,6 +46,8 @@ class CheckpointStore(context: Context) {
 
     @Synchronized
     fun put(key: String, value: String) {
+        // Khong bao gio luu ket qua loi "null" cua ML Kit vao tien do.
+        if (value == "null") return
         map[key] = value
         val w = writer ?: PrintWriter(FileWriter(file, true), true).also { writer = it }
         w.println(JSONObject().put("k", key).put("v", value).toString())

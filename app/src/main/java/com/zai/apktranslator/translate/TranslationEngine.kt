@@ -67,7 +67,8 @@ class TranslationEngine(
         val core = seg.substring(a, b)
 
         val translated = translator.translate(core) ?: return sanitizedOriginal()
-        val coreOut = if (translated.isBlank()) core else translated
+        // Tang phong thu: ket qua "null"/rong tuyet doi khong dung, giu ban goc.
+        val coreOut = if (translated.isBlank() || translated == "null") core else translated
 
         return AaptSanitizer.sanitizeSegment(
             seg.substring(0, a) + coreOut + seg.substring(b),
