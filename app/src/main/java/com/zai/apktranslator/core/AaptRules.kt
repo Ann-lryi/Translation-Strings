@@ -23,8 +23,12 @@ object PlaceholderProtector {
         Regex("&[a-zA-Z][a-zA-Z0-9]{1,10};|&#\\d{1,7};|&#[xX][0-9a-fA-F]{1,6};"),
         // escape hop le cua aapt: \uXXXX
         Regex("\\\\u[0-9a-fA-F]{1,4}"),
-        // escape 1 ky tu: \n \t \r \' \" \\ \@ \? va "\\ " de giu khoang trang
-        Regex("\\\\[ntr'\"\\\\ @?]"),
+        // escape 1 ky tu: \n \t \r \\ \@ \? va "\\ " de giu khoang trang.
+        // KHONG boc tach \' va \": neu boc tach thi tu nhu "don\'t" bi xet
+        // thanh 2 doan roi rac ("don" + "t") lam may dich ra cau rat ki la.
+        // Thay vao do chung duoc un-escape thanh ' / " cho may dich, roi
+        // AaptSanitizer se escape lai dung chuan aapt khi ghep ket qua.
+        Regex("\\\\[ntr\\\\ @?]"),
         // cap %% phai duoc giu nguyen (truoc pattern placeholder chung)
         Regex("%%"),
         // placeholder dinh dang: %1$s %2$d %s %d %.2f... (khong cham dau cach,
@@ -34,6 +38,9 @@ object PlaceholderProtector {
         Regex("@[a-zA-Z][\\w.:$/-]*"),
         // URL / ten mien — KHONG nuot dau nhay, gach cheo hay < >
         Regex("(?:https?://|www\\.)[^\\s\"'<>\\\\]+"),
+        // Emoji / bieu tuong co lan: giu nguyen 100%, tranh may dich lam mat
+        // hoac nhan doi emoji (ZWJ sequence, variation selector, ky hieu chung)
+        Regex("(?:[\\uD83C-\\uDBFF][\\uDC00-\\uDFFF](?:\\uFE0F)?(?:\\u200D(?:[\\uD83C-\\uDBFF][\\uDC00-\\uDFFF](?:\\uFE0F)?))*)|[\\u2600-\\u27BF\\u2190-\\u21FF\\u2B00-\\u2BFF\\uFE0F]"),
     )
 
     private val COMBINED = Regex(PATTERNS.joinToString("|") { "(?:${it.pattern})" })
@@ -57,6 +64,14 @@ object PlaceholderProtector {
             last = m.range.last + 1
         }
         segments.add(body.substring(last))
+
+        // Un-escape \' va \" trong doan ban: may dich hieu "don't" chu khong
+        // thay dau gach cheo. AaptSanitizer se escape lai khi ghep ket qua.
+        for (i in segments.indices) {
+            if ('\\' in segments[i]) {
+                segments[i] = segments[i].replace("\\'", "'").replace("\\\"", "\"")
+            }
+        }
 
         // Giu nguyen khoang trang dau / cuoi (khong dua qua may dich)
         var lead = ""

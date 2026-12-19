@@ -10,10 +10,12 @@ import com.zai.apktranslator.core.TranslatableUnit
  *
  *  1. Boc tach placeholder / xliff / entity / escape / @string/ / URL thanh
  *     token giu nguyen (may dich khong nhin thay).
- *  2. Chi dich cac doan van ban thuan bang ML Kit (AI local).
- *  3. Ghep lai dung thu tu, giu khoang trang dau/cuoi.
- *  4. Chuyen placeholder nhieu tham so sang dang dinh vi (%1$s, %2$d...).
- *  5. Escape dau nhay, '%%' cho phan tram don le... de aapt build khong loi.
+ *  2. Nhan ngan pho bien tra tu dien UI chuan ngay lap tuc (UiGlossary).
+ *  3. Cac doan con lai dich bang ML Kit (AI local) roi lam mem ket qua
+ *     (dau cau, khoang trang, thuat ngu, viet hoa) cho tu nhien.
+ *  4. Ghep lai dung thu tu, giu khoang trang dau/cuoi.
+ *  5. Chuyen placeholder nhieu tham so sang dang dinh vi (%1$s, %2$d...).
+ *  6. Escape dau nhay, '%%' cho phan tram don le... de aapt build khong loi.
  *
  * Tra ve null neu chuoi khong can dich (giu nguyen ban goc).
  */
@@ -66,9 +68,23 @@ class TranslationEngine(
         while (b > a && seg[b - 1].isWhitespace()) b--
         val core = seg.substring(a, b)
 
+        // Buoc 1: tu dien UI chuan — ket qua giong nguoi ban giao, khong can
+        // ML Kit (nhan "Settings", "Followers", "Are you sure?"...)
+        UiGlossary.lookup(core)?.let { gloss ->
+            return AaptSanitizer.sanitizeSegment(
+                seg.substring(0, a) + gloss + seg.substring(b),
+                escapePercent
+            )
+        }
+
+        // Buoc 2: ML Kit dich AI local
         val translated = translator.translate(core) ?: return sanitizedOriginal()
         // Tang phong thu: ket qua "null"/rong tuyet doi khong dung, giu ban goc.
-        val coreOut = if (translated.isBlank() || translated == "null") core else translated
+        if (translated.isBlank() || translated == "null") return sanitizedOriginal()
+
+        // Buoc 3: tu nhien hoa ket qua (dau cau, khoang trang, thuat ngu,
+        // kieu viet hoa) de van ban khong con "may moc"
+        val coreOut = UiGlossary.polish(core, translated)
 
         return AaptSanitizer.sanitizeSegment(
             seg.substring(0, a) + coreOut + seg.substring(b),
