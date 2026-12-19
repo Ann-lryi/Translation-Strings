@@ -1,5 +1,6 @@
 package com.zai.apktranslator.translate
 
+import com.google.mlkit.common.model.DownloadConditions
 import com.google.mlkit.common.model.RemoteModelManager
 import com.google.mlkit.nl.translate.TranslateLanguage
 import com.google.mlkit.nl.translate.TranslateRemoteModel
@@ -37,11 +38,12 @@ class MlKitTranslator(
                 val downloaded = manager.getDownloadedModels(TranslateRemoteModel::class.java).await()
                 val haveSource = downloaded.any { it.language == sourceLang }
                 val haveTarget = downloaded.any { it.language == targetLang }
+                val conditions = DownloadConditions.Builder().build()
                 if (!haveSource) {
-                    manager.download(TranslateRemoteModel.builder(sourceLang).build()).await()
+                    manager.download(TranslateRemoteModel.Builder(sourceLang).build(), conditions).await()
                 }
                 if (!haveTarget) {
-                    manager.download(TranslateRemoteModel.builder(targetLang).build()).await()
+                    manager.download(TranslateRemoteModel.Builder(targetLang).build(), conditions).await()
                 }
                 true
             }.getOrDefault(false)
