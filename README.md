@@ -76,6 +76,9 @@ Repo này đã kèm sẵn workflow `.github/workflows/build-apk.yml`:
 
 ## 4. Tính năng
 
+- **Từ điển UI chuẩn (mới v1.2.0)**: hơn 300 nhãn giao diện phổ biến ("Settings", "Followers", "Are you sure?"...) được trả bằng cách diễn đạt chuẩn đang dùng trong app Android tiếng Việt — dịch ra không còn kiểu "máy móc".
+- **Tự nhiên hóa kết quả dịch (mới v1.2.0)**: giữ lại đúng dấu câu cuối (… ! ? :), dọn khoảng trắng thừa, chuẩn hóa "xoá" → "xóa", sửa thuật ngữ dịch sai phổ biến (settings/storage/network/search/privacy), và soi chiếu kiểu viết hoa của bản gốc (nguồn thường → dịch thường, nguồn IN HOA → IN HOA).
+- **Dịch đúng cụm có dấu nháy (mới v1.2.0)**: `don\'t`, `you\'re` không còn bị tách đôi gây dịch lệch; emoji được giữ nguyên 100%.
 - **Dịch tiếp (resume)**: tiến độ lưu vào `progress.jsonl` trong bộ nhớ app, theo dõi hash từng chuỗi gốc.
 - **Tạm dừng / tiếp tục / dừng** — an toàn ở mọi thời điểm.
 - **Xuất `values-vi/`**: ghi ra đúng chỗ bạn chọn qua SAF; nếu ROM chặn ghi thì tự fallback vào `Android/data/com.zai.apktranslator/files/values-vi/`.
@@ -104,7 +107,8 @@ app/src/main/java/com/zai/apktranslator/
 │   └── Exporter.kt              # Splice bản dịch vào raw text, ghi values-vi/
 ├── translate/
 │   ├── MlKitTranslator.kt       # AI dịch offline (tải mô hình, translate)
-│   └── TranslationEngine.kt     # Pipeline dịch 1 chuỗi (token → dịch → ghép → escape)
+│   ├── UiGlossary.kt            # Từ điển UI chuẩn ~300 nhãn + bộ tự nhiên hóa kết quả dịch
+│   └── TranslationEngine.kt     # Pipeline dịch 1 chuỗi (token → từ điển → dịch → ghép → escape)
 └── store/
     └── CheckpointStore.kt       # Lưu tiến độ (jsonl) — tính năng dịch tiếp
 ```
