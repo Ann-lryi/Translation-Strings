@@ -77,6 +77,7 @@ Repo này đã kèm sẵn workflow `.github/workflows/build-apk.yml`:
 
 ## 4. Tính năng
 
+- **Sửa lỗi “toàn tiếng Trung” + cải tiến AI cho tiếng Trung (mới v1.4.0)**: (1) sửa lỗi nặng — bộ lọc “giữ nguyên chữ IN HOA ngắn” trước đây nhầm cả chữ Hán (chữ Hán không phân biệt hoa/thường) nên **mọi chuỗi Trung ngắn (设置/取消/确定/立即下载...) bị giữ nguyên, không đưa qua máy dịch** — nay chỉ áp dụng cho chữ Latin; (2) sửa lỗi viết HOA toàn bộ bản dịch Việt khi bản gốc là chữ Hán; (3) chuẩn hóa **Phồn thể → Giản thể** bằng bảng 3.751 ký tự sinh từ OpenCC trước khi dịch (ML Kit hiểu Giản thể tốt hơn nhiều); (4) **từ điển Trung→Việt ~190 nhãn UI** + **sổ câu Trung ~40 câu** thông dụng trả kết quả chuẩn ngay lập tức; (5) ML Kit “nghe lại” bản gốc Trung giờ bị coi là THẤT BẠI (không còn lọt chuỗi Trung vào kết quả, không còn bị cache); kết quả còn sót chữ Hán > 30% cũng tự thử lại; (6) **chuỗi lỗi KHÔNG lưu tiến độ** nữa — lần chạy sau tự dịch lại đúng các chuỗi đó, cộng thêm 1 lượt sweep thử lại tự động cuối mỗi lượt dịch; dấu câu Trung (。！？...) tự đổi sang dấu Latin chuẩn Việt.
 - **Tăng tốc v1.3.1 — không quét 2 lần, không đơ (mới v1.3.1)**: kết quả quét/parse ở màn hình chính được tái dùng ngay ở màn hình dịch qua `ScanCache` (trước đây phải đọc + parse lại toàn bộ XML lần 2, tuần tự từng tệp); parse chạy hoàn toàn trên luồng IO song song 4 tệp (không còn đơ main thread); 4 worker dịch song song thay vì 2; checkpoint ghi theo lô (flush mỗi 25 dòng) thay vì ghi đĩa từng chuỗi — các worker không chen nhau chờ đĩa; đọc/ghi tiến độ đều trên IO nên mở màn hình không bị khựng; có hộp thoại báo lỗi rõ ràng khi pipeline gặp sự cố, tiến độ vẫn giữ nguyên.
 - **Giao diện Material 3 hoàn toàn mới (mới v1.3.0)**: thiết kế card hiện đại, bảng màu riêng cho chế độ sáng + tối (dark mode tự động theo hệ thống), thanh tiến trình bo tròn, nút bấm mới, biểu tượng app mới, danh sách tệp có thanh tiến độ từng tệp.
 - **Bản dịch trực tiếp (mới v1.3.0)**: xem từng chuỗi gốc → bản dịch ngay khi đang dịch, chấm xanh = đã dịch, chấm vàng = giữ nguyên bản gốc.
@@ -97,7 +98,9 @@ Repo này đã kèm sẵn workflow `.github/workflows/build-apk.yml`:
 ## 5. Giới hạn & mẹo kiểm tra
 
 - ML Kit là mô hình dịch "truyền thống" trên thiết bị: nhanh, miễn phí, nhưng **chất lượng thấp hơn AI LLM** — câu dài, câu slang, thuật ngữ game có thể chưa mượt. Nên mở lại `values-vi/strings.xml` soát vài chuỗi quan trọng (menu chính, nút bấm).
-- Chuỗi chỉ là từ viết hoa ngắn (OK, APP, VIP...), có số (v1.2), URL, `@string/` sẽ được **giữ nguyên** — đó là chủ đích.
+- Chuỗi chỉ là từ viết hoa ngắn (OK, APP, VIP...), có số (v1.2), URL, `@string/` sẽ được **giữ nguyên** — đó là chủ đích. Với tiếng Trung, bộ lọc này không áp dụng: **mọi chuỗi Trung đều được đưa qua dịch**.
+- Tiếng Trung: bản Phồn thể tự được chuyển thành Giản thể trước khi dịch; các nhãn UI thông dụng (设置, 取消, 搜索...) lấy từ từ điển Trung→Việt nên chính xác tuyệt đối; phần còn lại do ML Kit dịch.
+- Chuỗi nào ML Kit vẫn lỗi sau khi đã thử lại (rất hiếm) sẽ **không bị “kỹ” vào tiến độ**: quay lại màn hình chính bấm “Bắt đầu dịch” là app tự thử lại đúng những chuỗi đó.
 - Nếu một chuỗi nào đó báo lỗi khi build (hiếm), chạy lại app với công tắc "Dịch lại" hoặc xem chuỗi đó trong tệp gốc.
 - File > 46.000 chuỗi dịch mất khoảng 15–45 phút tùy máy; có thể để máy chạy ngầm nhờ tính năng dịch tiếp.
 
@@ -115,18 +118,21 @@ app/src/main/java/com/zai/apktranslator/
 │   ├── ResScanner.kt            # Quét XML qua SAF
 │   └── Exporter.kt              # Splice bản dịch vào raw text, ghi values-vi/
 ├── translate/
-│   ├── MlKitTranslator.kt       # AI dịch offline (timeout 12s + retry + echo-guard + cache)
-│   ├── UiGlossary.kt            # Từ điển UI chuẩn 500+ nhãn + bộ tự nhiên hóa kết quả dịch
-│   ├── Phrasebook.kt            # Sổ câu nguyên khối ~70 câu thông dụng
+│   ├── MlKitTranslator.kt       # AI dịch offline (timeout 12s + retry + echo-guard Latin/Trung + guard chữ Hán sót + cache)
+│   ├── Cjk.kt                   # Nhận diện chữ CJK + bảng Phồn→Giản 3.751 ký tự (sinh từ OpenCC)
+│   ├── UiGlossary.kt            # Từ điển UI chuẩn 500+ nhãn + từ điển Trung→Việt ~190 nhãn + bộ tự nhiên hóa
+│   ├── Phrasebook.kt            # Sổ câu nguyên khối ~70 câu tiếng Anh + ~40 câu tiếng Trung
 │   ├── VietnamesePolisher.kt    # Lớp tự nhiên hóa chuyên sâu tiếng Việt (thuật ngữ, từ lặp, viết hoa)
-│   └── TranslationEngine.kt     # Pipeline dịch 1 chuỗi (token → sổ câu → từ điển → dịch → 2 lớp làm mềm → ghép → escape)
+│   └── TranslationEngine.kt     # Pipeline dịch 1 chuỗi (token → t2s → sổ câu → từ điển → dịch → 2 lớp làm mềm → ghép → escape; lỗi = ném exception để thử lại)
 ├── ui/
 │   ├── FileAdapter.kt           # RecyclerView danh sách tệp (DiffUtil)
 │   └── LogAdapter.kt            # RecyclerView bản dịch trực tiếp (DiffUtil)
 └── store/
     └── CheckpointStore.kt       # Lưu tiến độ (jsonl, ghi lô 25 dòng) — tính năng dịch tiếp
 
+scripts/gen_t2s.py               # Sinh bảng Phồn→Giản thể từ OpenCC → Cjk.kt (không viết tay)
 scripts/test_quality_v2.py        # Bộ QA mô phỏng pipeline ngôn ngữ (chạy trước khi build)
+scripts/qa_v140_cjk.py            # QA v1.4.0: mô phỏng logic mới trên ~50 chuỗi Trung thực tế
 ```
 
 ## 7. Giấy phép & ghi chú
