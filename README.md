@@ -60,13 +60,14 @@ Repo này đã kèm sẵn workflow `.github/workflows/build-apk.yml`:
 1. **Giải nén APK** bằng MT Manager (hoặc apktool) → nhận thư mục `res/`.
 2. Copy thư mục `res/values/` (chứa `strings.xml`, `arrays.xml`...) ra bộ nhớ máy, ví dụ `/sdcard/Download/values/`.
 3. Mở app **Dịch Tài Nguyên APK** → bấm **"Chọn thư mục values/"** → chọn thư mục đó.
-   - App liệt kê các tệp XML và số chuỗi cần dịch của từng tệp.
+   - App liệt kê các tệp XML và số chuỗi cần dịch của từng tệp, có thanh tiến độ từng tệp.
 4. Chọn **ngôn ngữ nguồn** (thường là Tiếng Anh; tài nguyên decompile từ app Trung Quốc thì chọn Tiếng Trung).
 5. Bấm **"Bắt đầu dịch"**:
    - Lần đầu: app tải mô hình nguồn + mô hình tiếng Việt (~60MB, cần mạng, chỉ 1 lần).
    - Sau đó dịch offline, hiển thị tiến độ theo phút, tốc độ, thời gian còn lại.
    - Có thể **Tạm dừng** / **Dừng lại** bất cứ lúc nào — tiến độ tự lưu.
    - Thoát app, tắt máy... lần sau mở lại bấm **"Tiếp tục"** là dịch tiếp phần còn lại.
+   - Xem **bản dịch gần đây** ngay trên màn hình: mỗi chuỗi dịch xong hiện ngay gốc → bản dịch.
 6. Khi xong, bấm **"Xuất thư mục values-vi/"** → chọn thư mục cha (ví dụ `/sdcard/Download/`) → app tạo `values-vi/` chứa các tệp đã dịch.
 7. Dùng MT Manager **copy `values-vi/` vào `res/`** trong APK, đổi tên trong `resources.arsc` nếu cần, rồi đóng gói lại.
 
@@ -76,13 +77,19 @@ Repo này đã kèm sẵn workflow `.github/workflows/build-apk.yml`:
 
 ## 4. Tính năng
 
-- **Từ điển UI chuẩn (mới v1.2.0)**: hơn 300 nhãn giao diện phổ biến ("Settings", "Followers", "Are you sure?"...) được trả bằng cách diễn đạt chuẩn đang dùng trong app Android tiếng Việt — dịch ra không còn kiểu "máy móc".
-- **Tự nhiên hóa kết quả dịch (mới v1.2.0)**: giữ lại đúng dấu câu cuối (… ! ? :), dọn khoảng trắng thừa, chuẩn hóa "xoá" → "xóa", sửa thuật ngữ dịch sai phổ biến (settings/storage/network/search/privacy), và soi chiếu kiểu viết hoa của bản gốc (nguồn thường → dịch thường, nguồn IN HOA → IN HOA).
+- **Giao diện Material 3 hoàn toàn mới (mới v1.3.0)**: thiết kế card hiện đại, bảng màu riêng cho chế độ sáng + tối (dark mode tự động theo hệ thống), thanh tiến trình bo tròn, nút bấm mới, biểu tượng app mới, danh sách tệp có thanh tiến độ từng tệp.
+- **Bản dịch trực tiếp (mới v1.3.0)**: xem từng chuỗi gốc → bản dịch ngay khi đang dịch, chấm xanh = đã dịch, chấm vàng = giữ nguyên bản gốc.
+- **Sổ câu nguyên khối (mới v1.3.0)**: hơn 70 câu thông dụng nguyên khối (lỗi kết nối, đăng nhập, tải lên/xuống, xin quyền...) trả ngay câu Việt chuẩn mà không cần qua máy dịch.
+- **Từ điển UI chuẩn (mới v1.2.0, mở rộng v1.3.0)**: hơn 500 nhãn giao diện phổ biến ("Settings", "Followers", "Are you sure?"...) được trả bằng cách diễn đạt chuẩn đang dùng trong app Android tiếng Việt — dịch ra không còn kiểu "máy móc".
+- **Tự nhiên hóa 2 lớp (mới v1.3.0)**: VietnamesePolisher sửa thuật ngữ theo ngữ cảnh (mật mã → mật khẩu, hồ sơ → trang cá nhân...), bỏ từ bị lặp ("của của", "đã đã"), sửa "các bạn" → "bạn", viết hoa đầu câu; UiGlossary giữ dấu câu cuối, dọn khoảng trắng, chuẩn hóa "xoá" → "xóa", "wifi" → "Wi-Fi", "mạng internet" → "Internet", soi chiếu kiểu viết hoa của bản gốc.
+- **Chống máy dịch treo (mới v1.3.0)**: mỗi câu hỏi có thời hạn 12 giây, tự thử lại khi lỗi, watchdog tự động tạm dừng nếu 90 giây không có tiến độ (giữ an toàn cho tiến độ); chống ML Kit "nghe lại" bản gốc (echo) bằng cách thử lại với chữ thường.
+- **Cache chuỗi dùng chung (mới v1.3.0)**: chuỗi trùng lặp trong tài nguyên chỉ dịch 1 lần — nhanh hơn và kết quả đồng nhất.
+- **Quét tệp song song (mới v1.3.0)**: đọc/parse 4 tệp XML cùng lúc; danh sách tệp dùng RecyclerView + DiffUtil cuộn mượt; UI cập nhật nhịp 200ms không giật lag khi dịch hàng nghìn chuỗi.
 - **Dịch đúng cụm có dấu nháy (mới v1.2.0)**: `don\'t`, `you\'re` không còn bị tách đôi gây dịch lệch; emoji được giữ nguyên 100%.
 - **Dịch tiếp (resume)**: tiến độ lưu vào `progress.jsonl` trong bộ nhớ app, theo dõi hash từng chuỗi gốc.
 - **Tạm dừng / tiếp tục / dừng** — an toàn ở mọi thời điểm.
 - **Xuất `values-vi/`**: ghi ra đúng chỗ bạn chọn qua SAF; nếu ROM chặn ghi thì tự fallback vào `Android/data/com.zai.apktranslator/files/values-vi/`.
-- **Dịch lại toàn bộ** (checkbox): bỏ qua tiến độ cũ, dịch lại từ đầu.
+- **Dịch lại toàn bộ** (công tắc): bỏ qua tiến độ cũ, dịch lại từ đầu.
 - **Xóa tiến độ**: nút riêng, có xác nhận.
 - Nhiều ngôn ngữ nguồn: Anh, Trung, Nhật, Hàn, Thái, Pháp, Đức, Tây Ban Nha, Nga, Indonesia, Bồ Đào Nha, Ý, Thổ Nhĩ Kỳ, Hindi.
 
@@ -90,15 +97,15 @@ Repo này đã kèm sẵn workflow `.github/workflows/build-apk.yml`:
 
 - ML Kit là mô hình dịch "truyền thống" trên thiết bị: nhanh, miễn phí, nhưng **chất lượng thấp hơn AI LLM** — câu dài, câu slang, thuật ngữ game có thể chưa mượt. Nên mở lại `values-vi/strings.xml` soát vài chuỗi quan trọng (menu chính, nút bấm).
 - Chuỗi chỉ là từ viết hoa ngắn (OK, APP, VIP...), có số (v1.2), URL, `@string/` sẽ được **giữ nguyên** — đó là chủ đích.
-- Nếu một chuỗi nào đó báo lỗi khi build (hiếm), chạy lại app với checkbox "Dịch lại" hoặc xem chuỗi đó trong tệp gốc.
+- Nếu một chuỗi nào đó báo lỗi khi build (hiếm), chạy lại app với công tắc "Dịch lại" hoặc xem chuỗi đó trong tệp gốc.
 - File > 46.000 chuỗi dịch mất khoảng 15–45 phút tùy máy; có thể để máy chạy ngầm nhờ tính năng dịch tiếp.
 
 ## 6. Cấu trúc mã nguồn
 
 ```
 app/src/main/java/com/zai/apktranslator/
-├── MainActivity.kt              # Chọn thư mục, quét tệp, chọn ngôn ngữ nguồn
-├── TranslationActivity.kt       # Dịch (2 luồng song song), pause/resume, xuất values-vi
+├── MainActivity.kt              # Chọn thư mục, quét tệp song song (4 luồng), chọn ngôn ngữ nguồn
+├── TranslationActivity.kt       # Dịch (2 luồng song song + tick 200ms + watchdog), pause/resume, xuất values-vi
 ├── core/
 │   ├── ResourceModels.kt        # Mô hình dữ liệu (ResFile, TranslatableUnit)
 │   ├── ResParser.kt             # Parser raw-text: tìm <string>/<item>/<plurals> + vị trí body
@@ -106,11 +113,18 @@ app/src/main/java/com/zai/apktranslator/
 │   ├── ResScanner.kt            # Quét XML qua SAF
 │   └── Exporter.kt              # Splice bản dịch vào raw text, ghi values-vi/
 ├── translate/
-│   ├── MlKitTranslator.kt       # AI dịch offline (tải mô hình, translate)
-│   ├── UiGlossary.kt            # Từ điển UI chuẩn ~300 nhãn + bộ tự nhiên hóa kết quả dịch
-│   └── TranslationEngine.kt     # Pipeline dịch 1 chuỗi (token → từ điển → dịch → ghép → escape)
+│   ├── MlKitTranslator.kt       # AI dịch offline (timeout 12s + retry + echo-guard + cache)
+│   ├── UiGlossary.kt            # Từ điển UI chuẩn 500+ nhãn + bộ tự nhiên hóa kết quả dịch
+│   ├── Phrasebook.kt            # Sổ câu nguyên khối ~70 câu thông dụng
+│   ├── VietnamesePolisher.kt    # Lớp tự nhiên hóa chuyên sâu tiếng Việt (thuật ngữ, từ lặp, viết hoa)
+│   └── TranslationEngine.kt     # Pipeline dịch 1 chuỗi (token → sổ câu → từ điển → dịch → 2 lớp làm mềm → ghép → escape)
+├── ui/
+│   ├── FileAdapter.kt           # RecyclerView danh sách tệp (DiffUtil)
+│   └── LogAdapter.kt            # RecyclerView bản dịch trực tiếp (DiffUtil)
 └── store/
     └── CheckpointStore.kt       # Lưu tiến độ (jsonl) — tính năng dịch tiếp
+
+scripts/test_quality_v2.py        # Bộ QA mô phỏng pipeline ngôn ngữ (chạy trước khi build)
 ```
 
 ## 7. Giấy phép & ghi chú
