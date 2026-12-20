@@ -136,11 +136,53 @@ object Phrasebook {
         "daily check in for rewards" to "Điểm danh hằng ngày để nhận thưởng",
         "come back tomorrow for more rewards" to "Quay lại ngày mai để nhận thêm phần thưởng",
         "you have earned a new badge" to "Bạn vừa nhận được một huy hiệu mới",
-        "congratulations you have completed all tasks" to "Chúc mừng bạn đã hoàn thành tất cả nhiệm vụ"
+        "congratulations you have completed all tasks" to "Chúc mừng bạn đã hoàn thành tất cả nhiệm vụ",
+
+        // ----------------------------------------------------------------
+        // v1.4.0: SACH CU TIENG TRUNG (chu Gian the — Phan the da duoc chuyen
+        // ve Gian the truoc khi tra). Cac cau thong bao pho bien nhat trong
+        // app Trung, tra chuan ngay lap tuc khong qua ML Kit.
+        // ----------------------------------------------------------------
+        "请输入密码" to "Vui lòng nhập mật khẩu",
+        "请输入用户名" to "Vui lòng nhập tên người dùng",
+        "请输入手机号" to "Vui lòng nhập số điện thoại",
+        "请输入验证码" to "Vui lòng nhập mã xác minh",
+        "网络连接失败" to "Không thể kết nối mạng",
+        "网络连接错误" to "Lỗi kết nối mạng",
+        "网络错误请重试" to "Lỗi mạng, vui lòng thử lại",
+        "加载中请稍候" to "Đang tải, vui lòng đợi",
+        "正在加载请稍候" to "Đang tải, vui lòng đợi",
+        "操作失败请重试" to "Thao tác thất bại, vui lòng thử lại",
+        "操作成功" to "Thao tác thành công",
+        "确定要删除吗" to "Bạn có chắc chắn muốn xóa không",
+        "是否确定删除" to "Bạn có chắc chắn muốn xóa không",
+        "删除后不可恢复" to "Sau khi xóa sẽ không thể khôi phục",
+        "是否退出应用" to "Bạn có muốn thoát ứng dụng không",
+        "是否清除缓存" to "Bạn có muốn xóa bộ nhớ đệm không",
+        "暂无更多内容" to "Không còn nội dung nào nữa",
+        "下拉刷新更多" to "Kéo xuống để làm mới",
+        "检查更新失败" to "Không thể kiểm tra cập nhật",
+        "已是最新版本" to "Bạn đang dùng phiên bản mới nhất",
+        "发现新版本" to "Đã có phiên bản mới",
+        "是否允许访问相册" to "Cho phép truy cập thư viện ảnh",
+        "是否允许访问相机" to "Cho phép truy cập máy ảnh",
+        "是否允许访问位置" to "Cho phép truy cập vị trí",
+        "请开启通知权限" to "Vui lòng bật quyền thông báo",
+        "登录成功" to "Đăng nhập thành công",
+        "注册成功" to "Đăng ký thành công",
+        "修改成功" to "Đã thay đổi thành công",
+        "下载完成" to "Tải xuống hoàn tất",
+        "安装成功" to "Đã cài đặt thành công",
+        "账号或密码错误" to "Tài khoản hoặc mật khẩu không đúng",
+        "密码错误" to "Mật khẩu không đúng",
+        "验证码错误" to "Mã xác minh không đúng",
+        "验证码已过期" to "Mã xác minh đã hết hạn",
+        "服务器错误请稍后再试" to "Lỗi máy chủ, vui lòng thử lại sau",
+        "请求超时请重试" to "Hết thời gian chờ, vui lòng thử lại"
     )
 
-    // Dau cau cuoi giong UiGlossary
-    private val TRAILING_PUNCT = Regex("(…|\\.{3}|[!?:;,.])$")
+    // Dau cau cuoi giong UiGlossary (kem dau cau Trung)
+    private val TRAILING_PUNCT = Regex("(…|\\.{3}|[!?:;,.。！？；：，])$")
 
     /**
      * Tra cau Viet chuan neu [core] khop nguyen cau trong sach cu,

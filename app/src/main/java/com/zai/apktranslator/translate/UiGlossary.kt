@@ -12,13 +12,16 @@ package com.zai.apktranslator.translate
  *     dung Android tieng Viet; nhanh va on dinh hon ML Kit.
  *     Dau cau cuoi (… ! ? :) va kieu viet hoa cua ban goc duoc "soi cheo"
  *     sang ket qua ("SETTINGS" -> "CAI DAT", "Loading..." -> "Dang tai...").
- *  2. polish() — lam mem ket qua ML Kit cho doan dai hon:
- *      - giu lai dau cau cuoi giong ban goc
+ *  2. ZH_TERMS — tu dien Trung->Viet cho nhan UI Trung pho bien (v1.4.0).
+ *  3. polish() — lam mem ket qua ML Kit cho doan dai hon:
+ *      - giu lai dau cau cuoi giong ban goc (dau cau Trung duoc doi sang
+ *        dau Latin chuan Viet)
  *      - don khoang trang thua, bo dau cach truoc dau cau
  *      - "xoá" -> "xóa" (chuan chinh ta pho bien trong UI)
  *      - sua thuat ngu dich sai pho bien dua vao tu khoa trong ban goc
  *      - soi cheo kieu viet hoa (ban goc viet thuong -> viet thuong;
- *        ban goc IN HOA -> IN HOA; tranh ten rieng/ten hang)
+ *        ban goc IN HOA -> IN HOA; chu khong co hoa/thuong nhu chu Han
+ *        thi giu nguyen ket qua — khong con bi viet HOA ca)
  *
  * Tu dien chi ap dung cho doan ngan (<= 64 ky tu) va la EXACT match nen
  * khong the lam sai cau dai — cau dai van do ML Kit dich theo ngu canh.
@@ -121,7 +124,7 @@ object UiGlossary {
         "link" to "Liên kết", "website" to "Trang web", "location" to "Vị trí",
         "address" to "Địa chỉ", "language" to "Ngôn ngữ", "region" to "Khu vực",
 
-        // ----- Mạng xã hội / video -----
+        // ----- Mang xa hoi / video -----
         "like" to "Thích", "likes" to "Lượt thích", "dislike" to "Không thích",
         "comment" to "Bình luận", "comments" to "Bình luận",
         "share video" to "Chia sẻ video", "views" to "Lượt xem",
@@ -442,8 +445,14 @@ object UiGlossary {
 
     private val MAX_LEN = 64
 
-    // Dau cau cuoi: ... / … / 1 ky tu ! ? : ; , .
-    private val TRAILING_PUNCT = Regex("(…|\\.{3}|[!?:;,.])$")
+    // Dau cau cuoi: ... / … / 1 ky tu ! ? : ; , . + dau cau Trung (。！？；：，)
+    private val TRAILING_PUNCT = Regex("(…|\\.{3}|[!?:;,.。！？；：，])$")
+
+    // Dau cau Trung ban goc -> dau cau Latin chuan cho ban dich Viet
+    private val CJK_PUNCT_MAP = mapOf(
+        "。" to ".", "，" to ",", "？" to "?", "！" to "!",
+        "；" to ";", "：" to ":", "、" to ","
+    )
     // Nháy boc dau-cuoi doan van ban
     private val QUOTE_CHARS = "\"'“”‘’«»"
     // Trat tuon cua ban dich ML Kit
@@ -468,6 +477,149 @@ object UiGlossary {
         Triple("delete", Regex("(?i)\\bloại bỏ\\b"), "xóa")
     )
 
+    // ------------------------------------------------------------------
+    // TU DIEN TRUNG -> VIET (key = chu Gian the; chu Phan the da duoc chuyen
+    // ve Gian the truoc khi tra tu dien). Cac nhan UI Trung pho bien nhat —
+    // ket qua chuan nhu nguoi ban giao, khong phu thuoc ML Kit.
+    // ------------------------------------------------------------------
+    private val ZH_TERMS: Map<String, String> = mapOf(
+        // ----- Nut hanh dong -----
+        "设置" to "Cài đặt", "取消" to "Hủy", "确定" to "Xác nhận",
+        "确认" to "Xác nhận", "完成" to "Hoàn tất", "继续" to "Tiếp tục",
+        "暂停" to "Tạm dừng", "下一步" to "Tiếp theo", "上一步" to "Quay lại",
+        "返回" to "Quay lại", "跳过" to "Bỏ qua", "关闭" to "Đóng",
+        "打开" to "Mở", "开启" to "Bật", "重试" to "Thử lại",
+        "刷新" to "Làm mới", "开始" to "Bắt đầu", "停止" to "Dừng",
+        "结束" to "Kết thúc", "保存" to "Lưu", "另存为" to "Lưu thành",
+        "复制" to "Sao chép", "粘贴" to "Dán", "剪切" to "Cắt",
+        "撤销" to "Hoàn tác", "重做" to "Làm lại", "全选" to "Chọn tất cả",
+        "选择" to "Chọn", "取消选择" to "Bỏ chọn", "选择全部" to "Chọn tất cả",
+        "清除" to "Xóa", "清空" to "Xóa hết", "删除" to "Xóa",
+        "编辑" to "Chỉnh sửa", "新建" to "Tạo mới", "添加" to "Thêm",
+        "发送" to "Gửi", "提交" to "Gửi", "分享" to "Chia sẻ",
+        "收藏" to "Yêu thích", "点赞" to "Thích", "更多" to "Xem thêm",
+        "展开" to "Mở rộng", "收起" to "Thu gọn", "查看" to "Xem",
+        "查看详情" to "Xem chi tiết", "查看更多" to "Xem thêm",
+        "查看全部" to "Xem tất cả", "详情" to "Chi tiết", "隐藏" to "Ẩn",
+        "显示" to "Hiện", "锁定" to "Khóa", "解锁" to "Mở khóa",
+        "允许" to "Cho phép", "禁止" to "Cấm", "同意" to "Đồng ý",
+        "拒绝" to "Từ chối", "暂不" to "Để sau", "稍后再说" to "Để sau",
+        "知道了" to "Đã biết", "我知道了" to "Tôi đã biết",
+        "去设置" to "Mở Cài đặt", "去开启" to "Bật ngay",
+        "不再提示" to "Không nhắc lại", "默认" to "Mặc định",
+        "自定义" to "Tùy chỉnh", "排序" to "Sắp xếp", "筛选" to "Lọc",
+        "过滤" to "Lọc", "标签" to "Nhãn", "分类" to "Danh mục",
+
+        // ----- Tai khoan / dang nhap -----
+        "登录" to "Đăng nhập", "登陆" to "Đăng nhập", "注册" to "Đăng ký",
+        "退出" to "Thoát", "退出登录" to "Đăng xuất", "注销" to "Đăng xuất",
+        "忘记密码" to "Quên mật khẩu", "找回密码" to "Quên mật khẩu",
+        "修改密码" to "Đổi mật khẩu", "密码" to "Mật khẩu",
+        "账号" to "Tài khoản", "帐号" to "Tài khoản",
+        "用户名" to "Tên người dùng", "昵称" to "Biệt danh",
+        "头像" to "Ảnh đại diện", "验证码" to "Mã xác minh",
+        "手机号" to "Số điện thoại", "手机" to "Điện thoại",
+        "邮箱" to "Email", "个人资料" to "Thông tin cá nhân",
+        "个人中心" to "Trung tâm cá nhân", "我的" to "Của tôi",
+        "主页" to "Trang chủ", "首页" to "Trang chủ",
+        "游客" to "Khách", "电脑" to "Máy tính",
+
+        // ----- Dieu huong / thong dung -----
+        "消息" to "Tin nhắn", "通知" to "Thông báo", "搜索" to "Tìm kiếm",
+        "搜索历史" to "Lịch sử tìm kiếm", "历史" to "Lịch sử",
+        "浏览记录" to "Lịch sử duyệt", "帮助" to "Trợ giúp",
+        "帮助中心" to "Trung tâm trợ giúp", "关于" to "Giới thiệu",
+        "关于我们" to "Về chúng tôi", "联系我们" to "Liên hệ chúng tôi",
+        "反馈" to "Phản hồi", "意见反馈" to "Phản hồi",
+        "评价" to "Đánh giá", "评论" to "Bình luận", "评分" to "Đánh giá",
+        "关注" to "Theo dõi", "粉丝" to "Người theo dõi",
+        "私信" to "Tin nhắn riêng", "客服" to "Chăm sóc khách hàng",
+        "客服中心" to "Trung tâm hỗ trợ", "公告" to "Thông báo",
+
+        // ----- Media / thiet bi -----
+        "拍照" to "Chụp ảnh", "相册" to "Thư viện ảnh",
+        "相机" to "Máy ảnh", "图片" to "Hình ảnh", "视频" to "Video",
+        "音乐" to "Nhạc", "音频" to "Âm thanh", "文件" to "Tệp",
+        "文档" to "Tài liệu", "文件夹" to "Thư mục", "下载" to "Tải xuống",
+        "上传" to "Tải lên", "安装" to "Cài đặt", "卸载" to "Gỡ cài đặt",
+        "更新" to "Cập nhật", "升级" to "Nâng cấp",
+        "检查更新" to "Kiểm tra cập nhật", "版本" to "Phiên bản",
+        "新版本" to "Phiên bản mới", "发现新版本" to "Đã có phiên bản mới",
+        "播放" to "Phát", "直播" to "Trực tiếp",
+
+        // ----- Cai dat -----
+        "语言" to "Ngôn ngữ", "语言设置" to "Cài đặt ngôn ngữ",
+        "主题" to "Chủ đề", "字体" to "Phông chữ",
+        "字体大小" to "Cỡ chữ", "字号" to "Cỡ chữ",
+        "夜间模式" to "Chế độ tối", "深色模式" to "Chế độ tối",
+        "浅色模式" to "Chế độ sáng", "振动" to "Rung",
+        "声音" to "Âm thanh", "音量" to "Âm lượng", "亮度" to "Độ sáng",
+        "清除缓存" to "Xóa bộ nhớ đệm", "清理缓存" to "Xóa bộ nhớ đệm",
+        "存储" to "Bộ nhớ", "网络" to "Mạng", "流量" to "Dữ liệu di động",
+        "蓝牙" to "Bluetooth", "权限" to "Quyền", "授权" to "Cấp quyền",
+        "相机权限" to "Quyền máy ảnh", "通知权限" to "Quyền thông báo",
+        "通知设置" to "Cài đặt thông báo", "账号设置" to "Cài đặt tài khoản",
+        "通用" to "Chung", "模式" to "Chế độ", "快捷方式" to "Lối tắt",
+        "自动播放" to "Tự động phát", "省流量模式" to "Chế độ tiết kiệm dữ liệu",
+
+        // ----- Du lieu / sao luu -----
+        "同步" to "Đồng bộ", "备份" to "Sao lưu", "恢复" to "Khôi phục",
+        "加密" to "Mã hóa", "压缩" to "Nén", "解压" to "Giải nén",
+        "导入" to "Nhập", "导出" to "Xuất", "电池" to "Pin", "电量" to "Pin",
+
+        // ----- Thanh toan / kinh doanh -----
+        "支付" to "Thanh toán", "付款" to "Thanh toán",
+        "收款" to "Nhận tiền", "余额" to "Số dư", "充值" to "Nạp tiền",
+        "提现" to "Rút tiền", "优惠券" to "Phiếu giảm giá",
+        "会员" to "Thành viên", "签到" to "Điểm danh",
+        "任务" to "Nhiệm vụ", "奖励" to "Phần thưởng", "邀请" to "Mời",
+        "邀请码" to "Mã mời", "订单" to "Đơn hàng", "购买" to "Mua",
+        "立即购买" to "Mua ngay", "购物" to "Mua sắm",
+        "商城" to "Cửa hàng", "商店" to "Cửa hàng", "免费" to "Miễn phí",
+        "免费试用" to "Dùng thử miễn phí", "价格" to "Giá",
+        "折扣" to "Giảm giá", "数量" to "Số lượng", "金额" to "Số tiền",
+        "合计" to "Tổng cộng", "地址" to "Địa chỉ", "城市" to "Thành phố",
+
+        // ----- Trang thai -----
+        "成功" to "Thành công", "失败" to "Thất bại", "等待" to "Đang chờ",
+        "网络错误" to "Lỗi mạng", "网络异常" to "Lỗi mạng",
+        "无网络" to "Không có mạng", "无数据" to "Chưa có dữ liệu",
+        "暂无内容" to "Chưa có nội dung", "暂无数据" to "Chưa có dữ liệu",
+        "未知" to "Không xác định", "加载失败" to "Không tải được",
+        "加载中" to "Đang tải", "正在加载" to "Đang tải",
+        "请稍候" to "Vui lòng đợi", "请稍等" to "Vui lòng đợi",
+        "已完成" to "Đã hoàn thành", "未完成" to "Chưa hoàn thành",
+        "进行中" to "Đang thực hiện", "剩余" to "Còn lại",
+        "全部" to "Tất cả", "其他" to "Khác", "内容" to "Nội dung",
+        "复制成功" to "Đã sao chép", "保存成功" to "Đã lưu",
+        "发送成功" to "Đã gửi", "删除成功" to "Đã xóa",
+        "操作成功" to "Thao tác thành công", "提交成功" to "Đã gửi thành công",
+
+        // ----- QR / lien ket -----
+        "二维码" to "Mã QR", "扫码" to "Quét mã",
+        "扫描二维码" to "Quét mã QR", "复制链接" to "Sao chép liên kết",
+        "打开链接" to "Mở liên kết", "用浏览器打开" to "Mở bằng trình duyệt",
+
+        // ----- Lua chon nhanh -----
+        "立即下载" to "Tải xuống ngay", "立即体验" to "Trải nghiệm ngay",
+        "立即注册" to "Đăng ký ngay", "立即登录" to "Đăng nhập ngay",
+        "立即开始" to "Bắt đầu ngay", "提示" to "Lưu ý", "注意" to "Lưu ý",
+        "警告" to "Cảnh báo", "欢迎" to "Chào mừng", "恭喜" to "Chúc mừng",
+        "对不起" to "Xin lỗi", "抱歉" to "Xin lỗi", "谢谢" to "Cảm ơn",
+        "感谢" to "Cảm ơn", "你好" to "Xin chào", "是" to "Có",
+        "否" to "Không", "男" to "Nam", "女" to "Nữ",
+        "应用" to "Ứng dụng", "官方网站" to "Trang web chính thức",
+        "隐私政策" to "Chính sách quyền riêng tư",
+        "用户协议" to "Điều khoản người dùng",
+        "服务条款" to "Điều khoản dịch vụ",
+        "免责声明" to "Miễn trừ trách nhiệm", "协议" to "Thỏa thuận",
+        "政策" to "Chính sách", "使用说明" to "Hướng dẫn sử dụng",
+        "教程" to "Hướng dẫn", "示例" to "Ví dụ", "推荐" to "Đề xuất",
+        "热门" to "Thịnh hành", "排行榜" to "Bảng xếp hạng",
+        "活动" to "Sự kiện", "我的收藏" to "Yêu thích của tôi",
+        "时间" to "Thời gian", "日期" to "Ngày"
+    )
+
     /**
      * Tra ket qua chuan neu [core] la 1 nhan UI co trong tu dien (da xu ly
      * dau cau cuoi + kieu viet hoa). Tra ve null neu khong co trong tu dien.
@@ -487,7 +639,8 @@ object UiGlossary {
         val punct = m?.value ?: ""
         val stem = if (m != null) inner.substring(0, m.range.first).trim() else inner
 
-        val value = TERMS[stem.lowercase().replace('\u2019', '\'')] ?: return null
+        val key = stem.lowercase().replace('\u2019', '\'')
+        val value = TERMS[key] ?: ZH_TERMS[stem] ?: return null
         return applyCase(inner, value + punct)
     }
 
@@ -521,18 +674,25 @@ object UiGlossary {
         return out
     }
 
-    /** Doan goc ket bang dau nao thi ket qua ket bang dau do (…, ..., !, ?...). */
+    /** Doan goc ket bang dau nao thi ket qua ket bang dau do (…, ..., !, ?...).
+     *  Dau cau Trung (。！？...) duoc doi sang dau Latin chuan cho tieng Viet. */
     private fun mirrorTrailingPunct(source: String, out: String): String {
-        val s = TRAILING_PUNCT.find(source)?.value
+        val s = TRAILING_PUNCT.find(source)?.value ?: return out
         val o = TRAILING_PUNCT.find(out)?.value
         if (s == o) return out
         val body = if (o != null) out.substring(0, out.length - o.length).trimEnd() else out
-        return body + (s ?: "")
+        return body + (CJK_PUNCT_MAP[s] ?: s)
     }
 
-    /** Soi cheo kieu viet hoa cua ban goc sang ket qua. */
+    /** Soi cheo kieu viet hoa cua ban goc sang ket qua.
+     *  v1.4.0: chu khong phan biet hoa/thuong (Han/Nhat/Thai/Arabic...) thi
+     *  giu nguyen ket qua — truoc day chu Han bi coi nhu "IN HOA" lam toan
+     *  bo ban dich Viet bi viet HOA ca ("Cài đặt" -> "CÀI ĐẶT"). */
     private fun applyCase(source: String, out: String): String {
         val letters = source.count { it.isLetter() }
+        if (letters == 0) return out
+        val hasCase = source.any { it.isUpperCase() || it.isLowerCase() }
+        if (!hasCase) return out
         // Ban goc IN HOA -> ket qua IN HOA (tieu de muc trong app)
         if (letters >= 2 && source == source.uppercase()) return out.uppercase()
         // Ban goc viet thuong -> viet thuong tu dau (tranh ten rieng / viet tat)
