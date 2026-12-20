@@ -12,16 +12,13 @@ package com.zai.apktranslator.translate
  *     dung Android tieng Viet; nhanh va on dinh hon ML Kit.
  *     Dau cau cuoi (… ! ? :) va kieu viet hoa cua ban goc duoc "soi cheo"
  *     sang ket qua ("SETTINGS" -> "CAI DAT", "Loading..." -> "Dang tai...").
- *  2. ZH_TERMS — tu dien Trung->Viet cho nhan UI Trung pho bien (v1.4.0).
- *  3. polish() — lam mem ket qua ML Kit cho doan dai hon:
- *      - giu lai dau cau cuoi giong ban goc (dau cau Trung duoc doi sang
- *        dau Latin chuan Viet)
+ *  2. polish() — lam mem ket qua ML Kit cho doan dai hon:
+ *      - giu lai dau cau cuoi giong ban goc
  *      - don khoang trang thua, bo dau cach truoc dau cau
  *      - "xoá" -> "xóa" (chuan chinh ta pho bien trong UI)
  *      - sua thuat ngu dich sai pho bien dua vao tu khoa trong ban goc
  *      - soi cheo kieu viet hoa (ban goc viet thuong -> viet thuong;
- *        ban goc IN HOA -> IN HOA; chu khong co hoa/thuong nhu chu Han
- *        thi giu nguyen ket qua — khong con bi viet HOA ca)
+ *        ban goc IN HOA -> IN HOA; tranh ten rieng/ten hang)
  *
  * Tu dien chi ap dung cho doan ngan (<= 64 ky tu) va la EXACT match nen
  * khong the lam sai cau dai — cau dai van do ML Kit dich theo ngu canh.
@@ -124,7 +121,7 @@ object UiGlossary {
         "link" to "Liên kết", "website" to "Trang web", "location" to "Vị trí",
         "address" to "Địa chỉ", "language" to "Ngôn ngữ", "region" to "Khu vực",
 
-        // ----- Mang xa hoi / video -----
+        // ----- Mạng xã hội / video -----
         "like" to "Thích", "likes" to "Lượt thích", "dislike" to "Không thích",
         "comment" to "Bình luận", "comments" to "Bình luận",
         "share video" to "Chia sẻ video", "views" to "Lượt xem",
