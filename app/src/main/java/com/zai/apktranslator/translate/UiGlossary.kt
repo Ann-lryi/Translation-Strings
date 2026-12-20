@@ -521,7 +521,7 @@ object UiGlossary {
         "主页" to "Trang chủ", "首页" to "Trang chủ",
         "游客" to "Khách", "电脑" to "Máy tính",
 
-        // ----- Dieu huong / thong dung -----
+        // ----- Dieu huang / thong dung -----
         "消息" to "Tin nhắn", "通知" to "Thông báo", "搜索" to "Tìm kiếm",
         "搜索历史" to "Lịch sử tìm kiếm", "历史" to "Lịch sử",
         "浏览记录" to "Lịch sử duyệt", "帮助" to "Trợ giúp",
