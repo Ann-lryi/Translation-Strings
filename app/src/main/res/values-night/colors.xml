@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Bảng màu Material 3 (chủ đề tối) -->
+    <color name="primary">#A5B4FC</color>
+    <color name="on_primary">#1E1B4B</color>
+    <color name="primary_container">#3730A3</color>
+    <color name="on_primary_container">#E0E7FF</color>
+
+    <color name="secondary">#C4B5FD</color>
+    <color name="on_secondary">#2E1065</color>
+    <color name="secondary_container">#4C1D95</color>
+    <color name="on_secondary_container">#EDE9FE</color>
+
+    <color name="tertiary">#7DD3FC</color>
+    <color name="on_tertiary">#0C4A6E</color>
+
+    <color name="background">#101119</color>
+    <color name="surface">#191B26</color>
+    <color name="on_surface">#E6E6F0</color>
+    <color name="on_surface_variant">#9EA0B5</color>
+    <color name="outline">#2C2F3F</color>
+    <color name="track">#2C2F3F</color>
+
+    <color name="success">#81C784</color>
+    <color name="error">#EF9A9A</color>
+    <color name="warning">#FCD34D</color>
+
+    <color name="hero_glow">#143730A3</color>
+</resources>

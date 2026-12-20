@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Bảng màu Material 3 cho ApkTranslator (chủ đề sáng) -->
+    <color name="primary">#4F46E5</color>
+    <color name="on_primary">#FFFFFF</color>
+    <color name="primary_container">#E0E7FF</color>
+    <color name="on_primary_container">#1E1B4B</color>
+
+    <color name="secondary">#6D28D9</color>
+    <color name="on_secondary">#FFFFFF</color>
+    <color name="secondary_container">#EDE9FE</color>
+    <color name="on_secondary_container">#2E1065</color>
+
+    <color name="tertiary">#0EA5E9</color>
+    <color name="on_tertiary">#FFFFFF</color>
+
+    <color name="background">#F6F6FB</color>
+    <color name="surface">#FFFFFF</color>
+    <color name="on_surface">#17171F</color>
+    <color name="on_surface_variant">#5B5B6B</color>
+    <color name="outline">#DCDCE8</color>
+    <color name="track">#E4E4EF</color>
+
+    <color name="success">#2E7D32</color>
+    <color name="error">#C62828</color>
+    <color name="warning">#B45309</color>
+
+    <color name="hero_glow">#14EDE9FE</color>
+</resources>
