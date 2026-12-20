@@ -10,12 +10,13 @@ import com.zai.apktranslator.core.TranslatableUnit
  *
  *  1. Boc tach placeholder / xliff / entity / escape / @string/ / URL thanh
  *     token giu nguyen (may dich khong nhin thay).
- *  2. Nhan ngan pho bien tra tu dien UI chuan ngay lap tuc (UiGlossary).
- *  3. Cac doan con lai dich bang ML Kit (AI local) roi lam mem ket qua
- *     (dau cau, khoang trang, thuat ngu, viet hoa) cho tu nhien.
- *  4. Ghep lai dung thu tu, giu khoang trang dau/cuoi.
- *  5. Chuyen placeholder nhieu tham so sang dang dinh vi (%1$s, %2$d...).
- *  6. Escape dau nhay, '%%' cho phan tram don le... de aapt build khong loi.
+ *  2. Cau nguyen khu thuong gap tra sach cu (Phrasebook) ngay lap tuc.
+ *  3. Nhan ngan pho bien tra tu dien UI chuan ngay lap tuc (UiGlossary).
+ *  4. Cac doan con lai dich bang ML Kit (AI local) roi lam mem ket qua 2 lop
+ *     (VietnamesePolisher + UiGlossary) cho tu nhien.
+ *  5. Ghep lai dung thu tu, giu khoang trang dau/cuoi.
+ *  6. Chuyen placeholder nhieu tham so sang dang dinh vi (%1$s, %2$d...).
+ *  7. Escape dau nhay, '%%' cho phan tram don le... de aapt build khong loi.
  *
  * Tra ve null neu chuoi khong can dich (giu nguyen ban goc).
  */
@@ -68,7 +69,15 @@ class TranslationEngine(
         while (b > a && seg[b - 1].isWhitespace()) b--
         val core = seg.substring(a, b)
 
-        // Buoc 1: tu dien UI chuan — ket qua giong nguoi ban giao, khong can
+        // Buoc 2: sach cu — cau nguyen khu thuong gap (dai hon tu dien UI)
+        Phrasebook.lookup(core)?.let { phrase ->
+            return AaptSanitizer.sanitizeSegment(
+                seg.substring(0, a) + phrase + seg.substring(b),
+                escapePercent
+            )
+        }
+
+        // Buoc 3: tu dien UI chuan — ket qua giong nguoi ban giao, khong can
         // ML Kit (nhan "Settings", "Followers", "Are you sure?"...)
         UiGlossary.lookup(core)?.let { gloss ->
             return AaptSanitizer.sanitizeSegment(
@@ -77,14 +86,14 @@ class TranslationEngine(
             )
         }
 
-        // Buoc 2: ML Kit dich AI local
+        // Buoc 4: ML Kit dich AI local
         val translated = translator.translate(core) ?: return sanitizedOriginal()
         // Tang phong thu: ket qua "null"/rong tuyet doi khong dung, giu ban goc.
         if (translated.isBlank() || translated == "null") return sanitizedOriginal()
 
-        // Buoc 3: tu nhien hoa ket qua (dau cau, khoang trang, thuat ngu,
-        // kieu viet hoa) de van ban khong con "may moc"
-        val coreOut = UiGlossary.polish(core, translated)
+        // Buoc 5: tu nhien hoa 2 lop — sua thuat ngu, bo tu lap, viet hoa dau
+        // cau (VietnamesePolisher) roi dau cau/khoang trang/viet hoa (UiGlossary)
+        val coreOut = UiGlossary.polish(core, VietnamesePolisher.deepPolish(core, translated))
 
         return AaptSanitizer.sanitizeSegment(
             seg.substring(0, a) + coreOut + seg.substring(b),

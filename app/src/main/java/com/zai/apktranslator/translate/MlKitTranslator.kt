@@ -10,7 +10,9 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.tasks.await
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeout
 import java.io.Closeable
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicInteger
 
 /**
@@ -18,6 +20,15 @@ import java.util.concurrent.atomic.AtomicInteger
  *  - Mien phi 100%, khong can API key, khong ton tien.
  *  - Lan dau can mang de tai mo hinh nguon + Viet (~30MB/ngon ngu).
  *  - Sau do dich hoan toan offline, nhanh va on dinh.
+ *
+ * v1.3.0 them 3 lop chong loi vat:
+ *  - withTimeout(12s) moi cau hoi: ML Kit tre (module Google Play Services
+ *    loi, thiet bi doc disk cham...) khong con kich worker mai mai.
+ *  - Retry 1 lan khi loi / "null" (lo hic ngan han thuong tu hoi phuc).
+ *  - Echo-guard: ML Kit thuong "nghe lai" ban goc khi chu IN HOA le lai;
+ *    phat hoi thi thu lai voi chu thuong.
+ *  - Cache ket qua dung chung giua cac worker: chuoi lap lai (ratt hop
+ *    trong tai nguyen app) chi dich 1 lan — nhanh va dong nhat.
  */
 class MlKitTranslator(
     private val sourceLang: String,
@@ -30,6 +41,12 @@ class MlKitTranslator(
         // App coi do la that bai (giu ban goc) va dem de canh bao nguoi dung.
         val totalResults = AtomicInteger(0)
         val suspiciousResults = AtomicInteger(0)
+
+        private const val TRANSLATE_TIMEOUT_MS = 12_000L
+        private const val CACHE_LIMIT = 8192
+
+        // Cache dung chung giua cac worker (khoa = doan goc)
+        private val segCache = ConcurrentHashMap<String, String>()
     }
 
     private val translator = Translation.getClient(
@@ -74,15 +91,49 @@ class MlKitTranslator(
     /** Dich 1 doan van ban thuan. Tra ve null neu ML Kit loi (worker se giu nguyen). */
     suspend fun translate(text: String): String? = withContext(Dispatchers.IO) {
         if (text.isBlank()) return@withContext text
-        val r = runCatching { translator.translate(text).await() }.getOrNull()
-        totalResults.incrementAndGet()
-        // Chuoi "null" hoac rong = loi module dich, tuyet doi khong dung lam ban dich.
-        if (r == null || r == "null" || r.isBlank()) {
-            suspiciousResults.incrementAndGet()
-            null
-        } else {
-            r
+        segCache[text]?.let { return@withContext it }
+
+        var result: String? = null
+        for (attempt in 0 until 2) {
+            val r = translateOnce(text)
+            totalResults.incrementAndGet()
+            if (r == null || r == "null" || r.isBlank()) {
+                suspiciousResults.incrementAndGet()
+                if (attempt == 0) {
+                    delay(400L) // hic ngan han: thu lai sau nua giay
+                    continue
+                }
+                break
+            }
+            result = r
+            break
         }
+
+        // Echo-guard: may dich "nghe lai" ban goc (thuong gap voi chu IN HOA
+        // le lai). Thu lai voi chu thuong — rat nhieu truong hop dich tot.
+        val t = result?.trim()
+        if (t != null && t == text.trim() && text.count { it.isLetter() } > 3) {
+            val alt = translateOnce(text.lowercase())
+            if (alt != null && alt != "null" && alt.isNotBlank() &&
+                alt.trim() != text.lowercase().trim()
+            ) {
+                result = alt
+            }
+        }
+
+        if (result != null && segCache.size < CACHE_LIMIT) {
+            segCache[text] = result
+        }
+        result
+    }
+
+    /** Goi ML Kit 1 lan voi timeout de khong treo worker. */
+    private suspend fun translateOnce(text: String): String? {
+        return runCatching {
+            withTimeout(TRANSLATE_TIMEOUT_MS) {
+                translator.translate(text).await()
+            }
+        }.getOrNull()
     }
 
     override fun close() {
