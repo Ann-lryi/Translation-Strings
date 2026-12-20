@@ -49,41 +49,41 @@ kotlin = f'''package com.zai.apktranslator.translate
  * Bang gom {len(pairs)} cap ky tu 1:1, SINH TU DONG tu OpenCC (t2s) — khong
  * viet tay de tranh sai. Chay lai: scripts/gen_t2s.py
  */
-object Cjk {{{{
+object Cjk {{
 
-    fun hasIdeograph(s: String): Boolean {{{{
-        for (c in s) {{{{
+    fun hasIdeograph(s: String): Boolean {{
+        for (c in s) {{
             if (c in '\\u3400'..'\\u4DBF' || c in '\\u4E00'..'\\u9FFF' ||
                 c in '\\uF900'..'\\uFAFF'
             ) return true
-        }}}}
+        }}
         return false
-    }}}}
+    }}
 
-    fun hasKana(s: String): Boolean {{{{
+    fun hasKana(s: String): Boolean {{
         for (c in s) if (c in '\\u3040'..'\\u30FF' || c in '\\u31F0'..'\\u31FF') return true
         return false
-    }}}}
+    }}
 
     fun hasCjkOrKana(s: String): Boolean = hasIdeograph(s) || hasKana(s)
 
     /** Ty le ky tu Han / tong so chu cai cua [s] (0 neu khong co chu cai). */
-    fun letterCjkRatio(s: String): Double {{{{
+    fun letterCjkRatio(s: String): Double {{
         var cjk = 0
         var letters = 0
-        for (c in s) {{{{
-            if (c.isLetter()) {{{{
+        for (c in s) {{
+            if (c.isLetter()) {{
                 letters++
                 if (c in '\\u3400'..'\\u4DBF' || c in '\\u4E00'..'\\u9FFF' ||
                     c in '\\uF900'..'\\uFAFF'
                 ) cjk++
-            }}}}
-        }}}}
+            }}
+        }}
         return if (letters == 0) 0.0 else cjk.toDouble() / letters
-    }}}}
-}}}}
+    }}
+}}
 
-object TraditionalToSimplified {{{{
+object TraditionalToSimplified {{
 
     // Phan the (truyen thong)
     private const val T = "{T}"
@@ -91,22 +91,22 @@ object TraditionalToSimplified {{{{
     // Gian the (don gian hoa) — cung chi so voi T
     private const val S = "{S}"
 
-    val MAP: Map<Char, Char> by lazy {{{{
+    val MAP: Map<Char, Char> by lazy {{
         val m = HashMap<Char, Char>(T.length)
         for (i in T.indices) m[T[i]] = S[i]
         m
-    }}}}
+    }}
 
     /** Chuyen Phan the sang Gian the. Chuoi khong co chu Phan thi giu nguyen. */
-    fun convert(text: String): String {{{{
+    fun convert(text: String): String {{
         var hit = false
-        for (c in text) if (MAP.containsKey(c)) {{{{ hit = true; break }}}}
+        for (c in text) if (MAP.containsKey(c)) {{ hit = true; break }}
         if (!hit) return text
         val sb = StringBuilder(text.length)
         for (c in text) sb.append(MAP[c] ?: c)
         return sb.toString()
-    }}}}
-}}}}
+    }}
+}}
 '''
 
 path = "/home/z/my-project/repo-sync/app/src/main/java/com/zai/apktranslator/translate/Cjk.kt"
