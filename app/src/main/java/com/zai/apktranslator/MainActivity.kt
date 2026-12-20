@@ -7,21 +7,30 @@ import android.view.View
 import android.widget.AdapterView
 import android.widget.ArrayAdapter
 import android.widget.Button
-import android.widget.CheckBox
-import android.widget.LinearLayout
 import android.widget.Spinner
 import android.widget.TextView
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.lifecycle.lifecycleScope
+import androidx.recyclerview.widget.LinearLayoutManager
+import androidx.recyclerview.widget.RecyclerView
+import com.google.android.material.materialswitch.MaterialSwitch
 import com.google.mlkit.nl.translate.TranslateLanguage
 import com.zai.apktranslator.core.ResFile
 import com.zai.apktranslator.core.ResParser
 import com.zai.apktranslator.core.ResScanner
 import com.zai.apktranslator.store.CheckpointStore
+import com.zai.apktranslator.ui.FileAdapter
+import com.zai.apktranslator.ui.FileRow
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 
 class MainActivity : AppCompatActivity() {
@@ -44,14 +53,15 @@ class MainActivity : AppCompatActivity() {
     )
 
     private lateinit var checkpoint: CheckpointStore
-    private lateinit var fileList: LinearLayout
+    private lateinit var fileAdapter: FileAdapter
     private lateinit var txtSummary: TextView
     private lateinit var btnStart: Button
     private lateinit var spinnerLang: Spinner
-    private lateinit var chkRetranslate: CheckBox
+    private lateinit var chkRetranslate: MaterialSwitch
 
     private var pickedUri: Uri? = null
     private var hasUnits = false
+    private var scanJob: Job? = null
 
     private val prefs by lazy { getSharedPreferences("settings", MODE_PRIVATE) }
 
@@ -67,7 +77,11 @@ class MainActivity : AppCompatActivity() {
         checkpoint = CheckpointStore(this)
         checkpoint.load()
 
-        fileList = findViewById(R.id.fileList)
+        fileAdapter = FileAdapter()
+        val rv = findViewById<RecyclerView>(R.id.fileList)
+        rv.layoutManager = LinearLayoutManager(this)
+        rv.adapter = fileAdapter
+
         txtSummary = findViewById(R.id.txtSummary)
         btnStart = findViewById(R.id.btnStart)
         spinnerLang = findViewById(R.id.spinnerLang)
@@ -112,51 +126,55 @@ class MainActivity : AppCompatActivity() {
     private fun scan() {
         val uri = pickedUri ?: return
         txtSummary.text = getString(R.string.scanning)
-        fileList.removeAllViews()
+        fileAdapter.submitList(emptyList())
         btnStart.isEnabled = false
         hasUnits = false
 
-        lifecycleScope.launch {
+        // Huy lan quet truoc do neu con dang chay de khong xep don 2 lan
+        scanJob?.cancel()
+        scanJob = lifecycleScope.launch {
             val files = withContext(Dispatchers.IO) {
                 ResScanner.listXmlFiles(this@MainActivity, uri)
             }
+
+            // Quet song song 4 tep cung luc (gioi han boi Semaphore de ton RAM)
+            // thay vi doc tuan tu tung tep — nhanh gap nhieu lan voi APK lon.
+            val sem = Semaphore(4)
+            val rows = files.map { f ->
+                async(Dispatchers.IO) {
+                    sem.withPermit {
+                        val text = ResScanner.readText(this@MainActivity, f.uri) ?: return@withPermit null
+                        if (!text.contains("<string") && !text.contains("<plurals") &&
+                            !text.contains("<string-array")
+                        ) return@withPermit null
+
+                        val rf = ResFile(f.uri.toString(), f.displayName, f.relPath, text)
+                        val units = ResParser.parse(rf)
+                        val translatable = units.count { it.translatable }
+                        if (translatable == 0) return@withPermit null
+
+                        val done = units.count { it.translatable && checkpoint.get(it.checkpointKey) != null }
+                        FileRow(f.displayName, translatable, done)
+                    }
+                }
+            }.awaitAll().filterNotNull()
+
+            if (!isActive) return@launch
+
             var totalUnits = 0
             var totalDone = 0
-            var fileShown = 0
-
-            for (f in files) {
-                val text = withContext(Dispatchers.IO) {
-                    ResScanner.readText(this@MainActivity, f.uri)
-                } ?: continue
-                if (!text.contains("<string") && !text.contains("<plurals") &&
-                    !text.contains("<string-array")
-                ) continue
-
-                val rf = ResFile(f.uri.toString(), f.displayName, f.relPath, text)
-                val units = withContext(Dispatchers.IO) { ResParser.parse(rf) }
-                val translatable = units.count { it.translatable }
-                if (translatable == 0) continue
-                val done = units.count { it.translatable && checkpoint.get(it.checkpointKey) != null }
-
-                totalUnits += translatable
-                totalDone += done
-                fileShown++
-                addFileRow(f.displayName, translatable, done)
+            for (r in rows) {
+                totalUnits += r.units
+                totalDone += r.done
             }
 
             hasUnits = totalUnits > 0
+            fileAdapter.submitList(rows)
             btnStart.isEnabled = hasUnits
             txtSummary.text =
-                if (fileShown == 0) getString(R.string.no_res_files)
-                else getString(R.string.summary_fmt, fileShown, totalUnits, totalDone)
+                if (rows.isEmpty()) getString(R.string.no_res_files)
+                else getString(R.string.summary_fmt, rows.size, totalUnits, totalDone)
         }
-    }
-
-    private fun addFileRow(name: String, units: Int, done: Int) {
-        val row = layoutInflater.inflate(R.layout.item_res_file, fileList, false)
-        row.findViewById<TextView>(R.id.txtName).text = name
-        row.findViewById<TextView>(R.id.txtCount).text = getString(R.string.file_row_fmt, units, done)
-        fileList.addView(row)
     }
 
     private fun startTranslation() {
@@ -184,5 +202,10 @@ class MainActivity : AppCompatActivity() {
         // Cap nhat lai so chuoi da dich khi tro ve tu man hinh dich
         checkpoint.load()
         if (pickedUri != null) scan()
+    }
+
+    override fun onDestroy() {
+        super.onDestroy()
+        scanJob?.cancel()
     }
 }
