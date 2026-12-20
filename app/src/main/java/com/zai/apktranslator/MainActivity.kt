@@ -20,6 +20,7 @@ import com.google.mlkit.nl.translate.TranslateLanguage
 import com.zai.apktranslator.core.ResFile
 import com.zai.apktranslator.core.ResParser
 import com.zai.apktranslator.core.ResScanner
+import com.zai.apktranslator.core.ScanCache
 import com.zai.apktranslator.store.CheckpointStore
 import com.zai.apktranslator.ui.FileAdapter
 import com.zai.apktranslator.ui.FileRow
@@ -75,7 +76,6 @@ class MainActivity : AppCompatActivity() {
         setContentView(R.layout.activity_main)
 
         checkpoint = CheckpointStore(this)
-        checkpoint.load()
 
         fileAdapter = FileAdapter()
         val rv = findViewById<RecyclerView>(R.id.fileList)
@@ -133,17 +133,24 @@ class MainActivity : AppCompatActivity() {
         // Huy lan quet truoc do neu con dang chay de khong xep don 2 lan
         scanJob?.cancel()
         scanJob = lifecycleScope.launch {
+            // Doc tep tien do tren IO (truoc day doc tren main thread — tep
+            // progress lon voi hang nghin chuoi lam man hinh dung gianh).
+            withContext(Dispatchers.IO) { checkpoint.load() }
+
             val files = withContext(Dispatchers.IO) {
                 ResScanner.listXmlFiles(this@MainActivity, uri)
             }
 
             // Quet song song 4 tep cung luc (gioi han boi Semaphore de ton RAM)
             // thay vi doc tuan tu tung tep — nhanh gap nhieu lan voi APK lon.
+            // Ket qua parse duoc giu lai trong ScanCache de man hinh dich
+            // khong phai doc + parse lai toan bo XML (het cho 2 lan).
             val sem = Semaphore(4)
-            val rows = files.map { f ->
+            val results = files.map { f ->
                 async(Dispatchers.IO) {
                     sem.withPermit {
-                        val text = ResScanner.readText(this@MainActivity, f.uri) ?: return@withPermit null
+                        val text = ResScanner.readText(this@MainActivity, f.uri)
+                            ?: return@withPermit null
                         if (!text.contains("<string") && !text.contains("<plurals") &&
                             !text.contains("<string-array")
                         ) return@withPermit null
@@ -153,19 +160,25 @@ class MainActivity : AppCompatActivity() {
                         val translatable = units.count { it.translatable }
                         if (translatable == 0) return@withPermit null
 
-                        val done = units.count { it.translatable && checkpoint.get(it.checkpointKey) != null }
-                        FileRow(f.displayName, translatable, done)
+                        val done = units.count {
+                            it.translatable && checkpoint.get(it.checkpointKey) != null
+                        }
+                        FileRow(f.displayName, translatable, done) to (rf to units)
                     }
                 }
             }.awaitAll().filterNotNull()
 
             if (!isActive) return@launch
 
+            ScanCache.store(uri.toString(), results.map { it.second })
+
             var totalUnits = 0
             var totalDone = 0
-            for (r in rows) {
-                totalUnits += r.units
-                totalDone += r.done
+            val rows = ArrayList<FileRow>(results.size)
+            for ((row, _) in results) {
+                totalUnits += row.units
+                totalDone += row.done
+                rows.add(row)
             }
 
             hasUnits = totalUnits > 0
@@ -199,8 +212,8 @@ class MainActivity : AppCompatActivity() {
 
     override fun onResume() {
         super.onResume()
-        // Cap nhat lai so chuoi da dich khi tro ve tu man hinh dich
-        checkpoint.load()
+        // Cap nhat lai so chuoi da dich khi tro ve tu man hinh dich.
+        // checkpoint.load() chay ben trong scan() tren luong IO.
         if (pickedUri != null) scan()
     }
 
