@@ -2,15 +2,18 @@
 <resources>
     <string name="app_name">Dịch Tài Nguyên APK</string>
     <string name="subtitle">Dịch strings.xml / arrays / plurals sang tiếng Việt bằng AI chạy ngay trên máy (miễn phí, không cần API key — chỉ cần mạng lần đầu để tải mô hình ~60MB).</string>
-    <string name="pick_folder">1. Chọn thư mục values/ chứa tệp XML</string>
+    <string name="step_source">BƯỚC 1 — NGUỒN</string>
+    <string name="pick_folder">Chọn thư mục cần dịch</string>
+    <string name="pick_folder_btn">Chọn thư mục values/</string>
     <string name="no_folder">Chưa chọn thư mục.</string>
     <string name="scanning">Đang quét tệp…</string>
     <string name="no_res_files">Không tìm thấy tệp tài nguyên nào trong thư mục này. Hãy chọn thư mục values/ đã giải nén từ APK.</string>
     <string name="summary_fmt">Đã quét %1$d tệp • %2$d chuỗi cần dịch • %3$d đã dịch xong</string>
     <string name="file_row_fmt">%1$d chuỗi • %2$d đã dịch</string>
-    <string name="source_language">2. Ngôn ngữ nguồn của tệp gốc:</string>
+    <string name="step_options">BƯỚC 2 — TÙY CHỌN DỊCH</string>
+    <string name="source_language">Ngôn ngữ nguồn của tệp gốc</string>
     <string name="retranslate">Dịch lại cả những chuỗi đã dịch trước đó</string>
-    <string name="start_translate">3. Bắt đầu dịch</string>
+    <string name="start_translate">Bắt đầu dịch</string>
     <string name="clear_progress">Xóa tiến độ đã lưu</string>
     <string name="pipeline_note">Quy trình an toàn aapt: giữ nguyên tham chiếu tài nguyên, giữ đúng placeholder định dạng, escape dấu nháy đơn/kép, xử lý ký tự phần trăm, giữ nguyên tag xliff và entity. Tiến độ tự lưu — thoát app rồi mở lại vẫn dịch tiếp phần còn lại.</string>
 
@@ -22,10 +25,18 @@
     <string name="stopped">Đã dừng — tiến độ đã lưu. Bấm “Tiếp tục” để dịch tiếp.</string>
     <string name="finished">Hoàn tất!</string>
     <string name="progress_fmt">Đã dịch %1$d / %2$d chuỗi (%3$d%%) • %4$s chuỗi/phút • còn ~%5$s</string>
-    <string name="failed_suffix">lỗi: %1$d</string>
+    <string name="failed_suffix">Lỗi: %1$d</string>
+    <string name="kept_suffix">Giữ nguyên: %1$d</string>
+    <string name="stat_done_fmt">✓ %1$d</string>
+    <string name="stat_fail_fmt">✕ %1$d</string>
+    <string name="stat_kept_fmt">◌ %1$d</string>
     <string name="eta_under_1m">dưới 1 phút</string>
     <string name="eta_minutes">%1$d phút</string>
     <string name="eta_hours">%1$dh %2$dp</string>
+    <string name="recent_title">Bản dịch gần đây</string>
+    <string name="log_kept">— giữ nguyên bản gốc</string>
+    <string name="auto_pause_title">Tự động tạm dừng</string>
+    <string name="auto_pause_msg">Bộ dịch bị treo quá lâu, app đã tạm dừng để giữ an toàn cho tiến độ. Bấm “Tiếp tục” để dịch phần còn lại.</string>
 
     <string name="pause">Tạm dừng</string>
     <string name="resume">Tiếp tục</string>
