@@ -42,21 +42,16 @@ import java.util.concurrent.ConcurrentLinkedQueue
 import java.util.concurrent.atomic.AtomicInteger
 
 /**
- * Man hinh dich — v1.3.1 toi uu toc do + chong "do":
+ * Man hinh dich — v1.4.0 chong chuoi bi "dinh" ban goc Trung:
  *
- *  - Quet/parse tep chay HOAN TOAN tren luong IO, song song 4 tep, tung tep
- *    co runCatching rieng (1 tep loi khong lam hong toan bo lan quet).
- *    Truoc day parse chay tren main thread — tep lon lam giao dien dung.
- *  - Tai dung ket qua quet o man hinh chinh qua ScanCache: bam "Bat dau
- *    dich" la chay ngay, khong doc + parse lai toan bo XML nua (truoc day
- *    nguoi dung phai cho 2 lan quet).
- *  - 4 worker dich song song (truoc day 2) — nhanh gan gap doi voi tep dai.
- *  - Checkpoint ghi lo (flush moi 25 dong) thay vi ghi dia tung chuoi —
- *    cac worker khong con chen nhau cho doi dia.
- *  - Moi thao tac load/flush checkpoint deu tren IO; tick 200ms van giu
- *    giao dien khong giay khi dich hang nghin chuoi.
- *  - Bat loi tong the: pipeline loi thi hien hop thoai ro rang, tien do
- *    van duoc giu de dich tiep (khong crash mat tien do).
+ *  - Chuoi that bai (ML Kit loi / echo ban goc / van con chu Han) KHONG duoc
+ *    luu vao checkpoint — lan chay sau se tu dong dich lai dung nhung chuoi
+ *    do. Truoc day ban goc Trung bi luu thanh "ket qua" nen chuoi Trung
+ *    xuyen su den file xuat va khong bao gio duoc thu lai.
+ *  - Ket thuc luot dich co LUOT SWEEP: thu lai toan bo chuoi loi 1 lan voi
+ *    client moi (hic ngan han cua ML Kit thuong tu phuc).
+ *  - Giu nguyen toi uu v1.3.1: quet/parse IO song song, 4 worker dich,
+ *    checkpoint ghi lo, tick UI 200ms, watchdog 90s, bat loi tong the.
  */
 class TranslationActivity : AppCompatActivity() {
 
@@ -119,6 +114,7 @@ class TranslationActivity : AppCompatActivity() {
     private val watchdogLastDone = AtomicInteger(0)
     @Volatile private var watchdogLastChangeAt = 0L
     @Volatile private var watchdogFired = false
+    @Volatile private var sweepActive = false
 
     // Scope doc lap de flush checkpoint sau main thread (onPause co the
     // chay khi lifecycleScope sap bi huy)
@@ -188,6 +184,11 @@ class TranslationActivity : AppCompatActivity() {
 
     private fun watchdogCheck() {
         if (state != STATE_RUNNING) return
+        if (sweepActive) {
+            // Luot sweep thu lai chuoi loi chay cham hon nhung van tien trien
+            watchdogLastChangeAt = System.currentTimeMillis()
+            return
+        }
         val done = doneCount.get()
         if (done != watchdogLastDone.get()) {
             watchdogLastDone.set(done)
@@ -391,6 +392,7 @@ class TranslationActivity : AppCompatActivity() {
         refreshProgressUi()
 
         val chan = Channel<TranslatableUnit>(Channel.UNLIMITED)
+        val failedUnits = ConcurrentLinkedQueue<TranslatableUnit>()
         coroutineScope {
             launch {
                 for (u in jobs) chan.send(u)
@@ -400,33 +402,55 @@ class TranslationActivity : AppCompatActivity() {
                 launch(Dispatchers.IO) {
                     // Moi worker mot client ML Kit rieng de an toan thread
                     val translator = MlKitTranslator(sourceLang)
-                    val engine = TranslationEngine(translator)
+                    val engine = TranslationEngine(translator, sourceLang)
                     try {
                         for (u in chan) {
                             while (paused && coroutineContext.isActive) delay(150)
                             if (!coroutineContext.isActive) break
 
-                            val result = runCatching { engine.translateUnit(u) }
-                                .onFailure { failCount.incrementAndGet() }
-                                .getOrNull()
+                            val res = runCatching { engine.translateUnit(u) }
+                            val ok = res.getOrNull()
 
-                            if (result == null) {
-                                // Khong can dich / may dich loi -> giu ban goc
-                                checkpoint.put(u.checkpointKey, u.originalBody)
-                                keptCount.incrementAndGet()
-                                pendingLogs.add(
-                                    LogEntry(
-                                        cleanPreview(u.originalBody),
-                                        cleanPreview(u.originalBody) + " " +
-                                                getString(R.string.log_kept),
-                                        true
+                            when {
+                                res.isSuccess && ok == null -> {
+                                    // Skip hop le: khong can dich -> giu ban goc
+                                    checkpoint.put(u.checkpointKey, u.originalBody)
+                                    keptCount.incrementAndGet()
+                                    pendingLogs.add(
+                                        LogEntry(
+                                            cleanPreview(u.originalBody),
+                                            cleanPreview(u.originalBody) + " " +
+                                                    getString(R.string.log_kept),
+                                            true
+                                        )
                                     )
-                                )
-                            } else {
-                                checkpoint.put(u.checkpointKey, result)
-                                pendingLogs.add(
-                                    LogEntry(cleanPreview(u.originalBody), cleanPreview(result), false)
-                                )
+                                }
+                                res.isSuccess -> {
+                                    checkpoint.put(u.checkpointKey, ok!!)
+                                    pendingLogs.add(
+                                        LogEntry(
+                                            cleanPreview(u.originalBody),
+                                            cleanPreview(ok),
+                                            false
+                                        )
+                                    )
+                                }
+                                else -> {
+                                    // v1.4.0: THAT BAI khong luu checkpoint —
+                                    // lan chay sau se tu dich lai dung chuoi do
+                                    // (truoc day ban goc bi luu thanh "ket qua"
+                                    // nen chuoi Trung bi dinh mai mai).
+                                    failCount.incrementAndGet()
+                                    failedUnits.add(u)
+                                    pendingLogs.add(
+                                        LogEntry(
+                                            cleanPreview(u.originalBody),
+                                            cleanPreview(u.originalBody) + " " +
+                                                    getString(R.string.log_fail),
+                                            true
+                                        )
+                                    )
+                                }
                             }
                             doneCount.incrementAndGet()
                             currentPreview = cleanPreview(u.originalBody)
@@ -436,6 +460,61 @@ class TranslationActivity : AppCompatActivity() {
                     }
                 }
             }
+        }
+
+        // LUOT SWEEP: thu lai cac chuoi that bai 1 lan voi client moi —
+        // hic ngan han cua ML Kit thuong tu phuc sau vai giay.
+        val toRetry = failedUnits.toList()
+        if (toRetry.isNotEmpty()) {
+            sweepActive = true
+            pendingLogs.add(
+                LogEntry("•", getString(R.string.retry_sweep_fmt, toRetry.size), true)
+            )
+            val chan2 = Channel<TranslatableUnit>(Channel.UNLIMITED)
+            coroutineScope {
+                launch {
+                    for (u in toRetry) chan2.send(u)
+                    chan2.close()
+                }
+                repeat(WORKERS) {
+                    launch(Dispatchers.IO) {
+                        val translator = MlKitTranslator(sourceLang)
+                        val engine = TranslationEngine(translator, sourceLang)
+                        try {
+                            for (u in chan2) {
+                                while (paused && coroutineContext.isActive) delay(150)
+                                if (!coroutineContext.isActive) break
+                                val res = runCatching { engine.translateUnit(u) }
+                                val ok = res.getOrNull()
+                                if (res.isSuccess && ok != null) {
+                                    checkpoint.put(u.checkpointKey, ok)
+                                    failCount.decrementAndGet()
+                                    pendingLogs.add(
+                                        LogEntry(
+                                            cleanPreview(u.originalBody),
+                                            cleanPreview(ok),
+                                            false
+                                        )
+                                    )
+                                } else {
+                                    // Van loi: khong luu — lan chay sau se thu tiep
+                                    pendingLogs.add(
+                                        LogEntry(
+                                            cleanPreview(u.originalBody),
+                                            cleanPreview(u.originalBody) + " " +
+                                                    getString(R.string.log_fail_still),
+                                            true
+                                        )
+                                    )
+                                }
+                            }
+                        } finally {
+                            translator.close()
+                        }
+                    }
+                }
+            }
+            sweepActive = false
         }
 
         withContext(Dispatchers.IO) { checkpoint.flush() }
@@ -448,10 +527,15 @@ class TranslationActivity : AppCompatActivity() {
         txtStatus.text = getString(R.string.finished)
         // Canh bao neu ML Kit tra ve ket qua bat thuong (loi module dich tren may)
         val suspicious = MlKitTranslator.suspiciousResults.get()
-        val message = if (suspicious > 0) {
-            getString(R.string.done_msg_null_fmt, doneCount.get(), failCount.get(), suspicious)
-        } else {
-            getString(R.string.done_msg, doneCount.get(), failCount.get())
+        val failedFinal = failCount.get()
+        val message = when {
+            failedFinal > 0 -> getString(
+                R.string.done_msg_failed_fmt, doneCount.get(), failedFinal
+            )
+            suspicious > 0 -> getString(
+                R.string.done_msg_null_fmt, doneCount.get(), failedFinal, suspicious
+            )
+            else -> getString(R.string.done_msg, doneCount.get(), failedFinal)
         }
         AlertDialog.Builder(this)
             .setTitle(R.string.done_title)
