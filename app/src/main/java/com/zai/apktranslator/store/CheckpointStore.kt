@@ -2,6 +2,7 @@ package com.zai.apktranslator.store
 
 import android.content.Context
 import org.json.JSONObject
+import java.io.BufferedWriter
 import java.io.File
 import java.io.FileWriter
 import java.io.PrintWriter
@@ -10,10 +11,23 @@ import java.io.PrintWriter
  * Luu tien do dich vao tep progress.jsonl (mỗi dòng 1 JSON {"k":key,"v":value}).
  *
  * Giup tinh nang "dich tiep": thoat app, tat may, lan sau mo lai van bo qua
- * nhung chuoi da dich va dich tiep phan con lai. Khoa da kem hash noi dung
+ * nhung chuoi da dich va dich tiep phan co lai. Khoa da kem hash noi dung
  * goc nen tep goc thay doi se tu dong dich lai chuoi do.
+ *
+ * v1.3.1 — sua diem nghen toc do:
+ *  - Truoc day PrintWriter dung autoFlush=true: moi chuoi deu ghi dia 1 lan
+ *    trong khi put() giu khoa synchronized -> cac worker phai doi nhau ghi
+ *    dia, dich cham di. Ma flush-theo-lo trong code thanh dead code.
+ *  - Gio: ghi vao bo dem (BufferedWriter), chi dua xuong dia moi 25 dong
+ *    (mat toi da 25 chuoi tien do neu app bi tat dot ngot — chap nhan duoc,
+ *    dich tiep se lam lai 25 chuoi do). Flush day du khi tam dung / dung /
+ *    xong — deu tren luong IO.
  */
 class CheckpointStore(context: Context) {
+
+    companion object {
+        private const val FLUSH_EVERY = 25
+    }
 
     private val file = File(context.filesDir, "progress.jsonl")
     private val map = HashMap<String, String>()
@@ -49,10 +63,11 @@ class CheckpointStore(context: Context) {
         // Khong bao gio luu ket qua loi "null" cua ML Kit vao tien do.
         if (value == "null") return
         map[key] = value
-        val w = writer ?: PrintWriter(FileWriter(file, true), true).also { writer = it }
+        val w = writer
+            ?: PrintWriter(BufferedWriter(FileWriter(file, true)), false).also { writer = it }
         w.println(JSONObject().put("k", key).put("v", value).toString())
-        if (++sinceFlush >= 20) {
-            w.flush()
+        if (++sinceFlush >= FLUSH_EVERY) {
+            runCatching { w.flush() }
             sinceFlush = 0
         }
     }
