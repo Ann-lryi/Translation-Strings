@@ -77,6 +77,7 @@ Repo này đã kèm sẵn workflow `.github/workflows/build-apk.yml`:
 
 ## 4. Tính năng
 
+- **Tăng tốc v1.3.1 — không quét 2 lần, không đơ (mới v1.3.1)**: kết quả quét/parse ở màn hình chính được tái dùng ngay ở màn hình dịch qua `ScanCache` (trước đây phải đọc + parse lại toàn bộ XML lần 2, tuần tự từng tệp); parse chạy hoàn toàn trên luồng IO song song 4 tệp (không còn đơ main thread); 4 worker dịch song song thay vì 2; checkpoint ghi theo lô (flush mỗi 25 dòng) thay vì ghi đĩa từng chuỗi — các worker không chen nhau chờ đĩa; đọc/ghi tiến độ đều trên IO nên mở màn hình không bị khựng; có hộp thoại báo lỗi rõ ràng khi pipeline gặp sự cố, tiến độ vẫn giữ nguyên.
 - **Giao diện Material 3 hoàn toàn mới (mới v1.3.0)**: thiết kế card hiện đại, bảng màu riêng cho chế độ sáng + tối (dark mode tự động theo hệ thống), thanh tiến trình bo tròn, nút bấm mới, biểu tượng app mới, danh sách tệp có thanh tiến độ từng tệp.
 - **Bản dịch trực tiếp (mới v1.3.0)**: xem từng chuỗi gốc → bản dịch ngay khi đang dịch, chấm xanh = đã dịch, chấm vàng = giữ nguyên bản gốc.
 - **Sổ câu nguyên khối (mới v1.3.0)**: hơn 70 câu thông dụng nguyên khối (lỗi kết nối, đăng nhập, tải lên/xuống, xin quyền...) trả ngay câu Việt chuẩn mà không cần qua máy dịch.
@@ -104,10 +105,11 @@ Repo này đã kèm sẵn workflow `.github/workflows/build-apk.yml`:
 
 ```
 app/src/main/java/com/zai/apktranslator/
-├── MainActivity.kt              # Chọn thư mục, quét tệp song song (4 luồng), chọn ngôn ngữ nguồn
-├── TranslationActivity.kt       # Dịch (2 luồng song song + tick 200ms + watchdog), pause/resume, xuất values-vi
+├── MainActivity.kt              # Chọn thư mục, quét tệp song song (4 luồng), chọn ngôn ngữ nguồn, lưu ScanCache
+├── TranslationActivity.kt       # Dịch (4 worker song song + tick 200ms + watchdog), pause/resume, xuất values-vi
 ├── core/
 │   ├── ResourceModels.kt        # Mô hình dữ liệu (ResFile, TranslatableUnit)
+│   ├── ScanCache.kt             # Cache kết quả quét/parse giữa 2 màn hình — không quét 2 lần
 │   ├── ResParser.kt             # Parser raw-text: tìm <string>/<item>/<plurals> + vị trí body
 │   ├── AaptRules.kt             # PlaceholderProtector (tách token) + AaptSanitizer (escape aapt)
 │   ├── ResScanner.kt            # Quét XML qua SAF
@@ -122,7 +124,7 @@ app/src/main/java/com/zai/apktranslator/
 │   ├── FileAdapter.kt           # RecyclerView danh sách tệp (DiffUtil)
 │   └── LogAdapter.kt            # RecyclerView bản dịch trực tiếp (DiffUtil)
 └── store/
-    └── CheckpointStore.kt       # Lưu tiến độ (jsonl) — tính năng dịch tiếp
+    └── CheckpointStore.kt       # Lưu tiến độ (jsonl, ghi lô 25 dòng) — tính năng dịch tiếp
 
 scripts/test_quality_v2.py        # Bộ QA mô phỏng pipeline ngôn ngữ (chạy trước khi build)
 ```
