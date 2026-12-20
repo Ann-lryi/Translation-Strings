@@ -88,7 +88,19 @@ class MlKitTranslator(
         }.getOrDefault(false)
     }
 
-    /** Dich 1 doan van ban thuan. Tra ve null neu ML Kit loi (worker se giu nguyen). */
+    /**
+     * Dich 1 doan van ban thuan. Tra ve null neu ML Kit that bai (worker nem
+     * TranslateFailedException — khong luu tien do gia).
+     *
+     * v1.4.0 them 2 lop phat hoi rieng cho chu Han:
+     *  - Echo Trung: ML Kit "nghe lai" ban goc (tra ve dung chu Han vao) thi
+     *    TRUOC DAY ket qua do duoc coi la thanh cong va ca bi cache lai =>
+     *    chuoi Trung xuyen su den file xuat. Nay coi echo Trung (>= 2 chu
+     *    cai) la THAT BAI, khong cache.
+     *  - Guard con sot chu Han: nguon la chu Han nhung ket qua van chua nhieu
+     *    chu Han (> 30%) thi thu lai 1 lan roi coi la that bai — ban dich
+     *    Viet chuan khong bao gio con chu Han.
+     */
     suspend fun translate(text: String): String? = withContext(Dispatchers.IO) {
         if (text.isBlank()) return@withContext text
         segCache[text]?.let { return@withContext it }
@@ -109,15 +121,47 @@ class MlKitTranslator(
             break
         }
 
-        // Echo-guard: may dich "nghe lai" ban goc (thuong gap voi chu IN HOA
-        // le lai). Thu lai voi chu thuong — rat nhieu truong hop dich tot.
+        val trimmedText = text.trim()
         val t = result?.trim()
-        if (t != null && t == text.trim() && text.count { it.isLetter() } > 3) {
+
+        // Echo Latin: chu IN HOA le lai thuong bi nghe lai — thu lai voi chu
+        // thuong (rat nhieu truong hop dich tot). CHU HAN xu ly o duoi.
+        if (t != null && t == trimmedText && !Cjk.hasCjkOrKana(text) &&
+            text.count { it.isLetter() } > 3
+        ) {
             val alt = translateOnce(text.lowercase())
             if (alt != null && alt != "null" && alt.isNotBlank() &&
                 alt.trim() != text.lowercase().trim()
             ) {
                 result = alt
+            }
+        }
+
+        // Echo Trung/Nhat: tra ve dung ban goc = khong dich duoc (chu Han
+        // khong phan biet hoa/thuong nen lower-case khong co tac dung).
+        // Coi la that bai de lan sau tu thu lai, tuyet doi khong cache.
+        val t2 = result?.trim()
+        if (t2 != null && t2 == trimmedText && Cjk.hasCjkOrKana(text) &&
+            text.count { it.isLetter() } >= 2
+        ) {
+            suspiciousResults.incrementAndGet()
+            result = null
+        }
+
+        // Guard: nguon chu Han nhung ket qua van con nhieu chu Han — dich
+        // that bai. Thu lai 1 lan rieng, van sai thi coi la that bai.
+        if (result != null && Cjk.hasIdeograph(text) &&
+            Cjk.letterCjkRatio(result) > 0.30
+        ) {
+            val alt = translateOnce(text)
+            totalResults.incrementAndGet()
+            if (alt != null && alt != "null" && alt.isNotBlank() &&
+                alt.trim() != trimmedText && Cjk.letterCjkRatio(alt) <= 0.30
+            ) {
+                result = alt
+            } else {
+                suspiciousResults.incrementAndGet()
+                result = null
             }
         }
 
