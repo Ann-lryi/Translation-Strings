@@ -246,7 +246,184 @@ object UiGlossary {
         "swipe up" to "Vuốt lên", "swipe to continue" to "Vuốt để tiếp tục",
         "press and hold" to "Nhấn và giữ", "long press" to "Nhấn giữ",
         "hold to record" to "Nhấn giữ để quay", "double tap" to "Chạm hai lần",
-        "pull down to refresh" to "Kéo xuống để làm mới", "release to refresh" to "Thả để làm mới"
+        "swipe left" to "Vuốt sang trái", "swipe right" to "Vuốt sang phải",
+        "swipe down" to "Vuốt xuống", "tap to view" to "Chạm để xem",
+        "tap to play" to "Chạm để phát", "double tap to like" to "Chạm hai lần để thích",
+        "hold to talk" to "Nhấn giữ để nói",
+
+        // ----- v1.3.0: Dang nhap / tai khoan -----
+        "create account" to "Tạo tài khoản", "create new account" to "Tạo tài khoản mới",
+        "already have an account" to "Đã có tài khoản",
+        "don't have an account" to "Chưa có tài khoản",
+        "log in to continue" to "Đăng nhập để tiếp tục",
+        "sign in to continue" to "Đăng nhập để tiếp tục",
+        "log in with google" to "Đăng nhập bằng Google",
+        "log in with facebook" to "Đăng nhập bằng Facebook",
+        "continue with google" to "Tiếp tục với Google",
+        "continue with facebook" to "Tiếp tục với Facebook",
+        "skip for now" to "Bỏ qua bây giờ",
+        "add account" to "Thêm tài khoản", "switch account" to "Chuyển tài khoản",
+        "manage account" to "Quản lý tài khoản", "delete account" to "Xóa tài khoản",
+        "verify your account" to "Xác minh tài khoản của bạn",
+        "verify your phone number" to "Xác minh số điện thoại của bạn",
+        "enter your phone number" to "Nhập số điện thoại của bạn",
+        "enter your email" to "Nhập email của bạn",
+        "enter your name" to "Nhập tên của bạn",
+        "enter your age" to "Nhập tuổi của bạn",
+        "enter the code" to "Nhập mã", "enter code" to "Nhập mã",
+        "invalid code" to "Mã không hợp lệ",
+        "invalid phone number" to "Số điện thoại không hợp lệ",
+        "invalid username" to "Tên người dùng không hợp lệ",
+        "username already exists" to "Tên người dùng đã tồn tại",
+        "email already exists" to "Email đã tồn tại",
+        "account not found" to "Không tìm thấy tài khoản",
+        "account suspended" to "Tài khoản bị đình chỉ",
+        "account banned" to "Tài khoản bị khóa",
+        "change" to "Thay đổi", "changed" to "Đã thay đổi",
+        "change photo" to "Đổi ảnh", "change avatar" to "Đổi ảnh đại diện",
+        "change phone number" to "Đổi số điện thoại", "change email" to "Đổi email",
+        "change language" to "Đổi ngôn ngữ",
+        "confirm changes" to "Xác nhận thay đổi", "changes saved" to "Đã lưu thay đổi",
+        "not saved" to "Chưa lưu", "unsaved changes" to "Thay đổi chưa lưu",
+        "discard changes" to "Loại bỏ thay đổi", "keep changes" to "Giữ thay đổi",
+        "exit without saving" to "Thoát mà không lưu", "save and exit" to "Lưu và thoát",
+
+        // ----- v1.3.0: Tin nhan / tuong tac -----
+        "delete this message" to "Xóa tin nhắn này", "delete this photo" to "Xóa ảnh này",
+        "delete this video" to "Xóa video này", "delete this comment" to "Xóa bình luận này",
+        "delete this file" to "Xóa tệp này", "delete this post" to "Xóa bài đăng này",
+        "new message" to "Tin nhắn mới", "new follower" to "Người theo dõi mới",
+        "typing" to "Đang nhập", "last seen" to "Hoạt động lần cuối",
+        "unread" to "Chưa đọc", "read" to "Đã đọc",
+        "mark as read" to "Đánh dấu đã đọc",
+        "mark all as read" to "Đánh dấu tất cả đã đọc",
+        "archive" to "Lưu trữ", "archived" to "Đã lưu trữ", "unarchive" to "Bỏ lưu trữ",
+        "pin" to "Ghim", "pinned" to "Đã ghim", "unpin" to "Bỏ ghim",
+        "mute notifications" to "Tắt thông báo",
+        "hide" to "Ẩn", "hidden" to "Đã ẩn", "show" to "Hiển thị",
+        "block user" to "Chặn người dùng", "report user" to "Báo cáo người dùng",
+        "report spam" to "Báo cáo spam", "report abuse" to "Báo cáo lạm dụng",
+        "add friend" to "Thêm bạn", "add friends" to "Thêm bạn bè",
+        "my friends" to "Bạn của tôi", "friend request" to "Lời mời kết bạn",
+        "accept request" to "Chấp nhận lời mời", "nearby" to "Gần đây",
+        "people you may know" to "Người bạn có thể biết",
+        "suggest" to "Gợi ý", "suggestions" to "Gợi ý",
+        "search users" to "Tìm người dùng", "search videos" to "Tìm video",
+        "recent searches" to "Tìm kiếm gần đây", "explore more" to "Khám phá thêm",
+        "copy link" to "Sao chép liên kết", "copy code" to "Sao chép mã",
+        "share link" to "Chia sẻ liên kết", "open link" to "Mở liên kết",
+        "open in browser" to "Mở bằng trình duyệt", "open with" to "Mở bằng",
+
+        // ----- v1.3.0: Media / video -----
+        "select photo" to "Chọn ảnh", "select video" to "Chọn video", "select file" to "Chọn tệp",
+        "take photo" to "Chụp ảnh", "take a photo" to "Chụp ảnh", "take picture" to "Chụp ảnh",
+        "choose photo" to "Chọn ảnh", "choose from gallery" to "Chọn từ thư viện",
+        "add photo" to "Thêm ảnh", "add video" to "Thêm video",
+        "upload photo" to "Tải ảnh lên", "upload photos" to "Tải ảnh lên",
+        "next video" to "Video tiếp theo", "previous video" to "Video trước đó",
+        "next episode" to "Tập tiếp theo", "previous episode" to "Tập trước đó",
+        "episode" to "Tập", "season" to "Phần", "trailer" to "Trailer",
+        "turn off comments" to "Tắt bình luận", "hide comments" to "Ẩn bình luận",
+        "save offline" to "Lưu để xem offline", "data saver" to "Tiết kiệm dữ liệu",
+        "allow notifications" to "Cho phép thông báo",
+        "turn on notifications" to "Bật thông báo",
+        "notification settings" to "Cài đặt thông báo",
+        "ringtone" to "Nhạc chuông", "screenshots" to "Ảnh chụp màn hình",
+        "app settings" to "Cài đặt ứng dụng", "account settings" to "Cài đặt tài khoản",
+        "app info" to "Thông tin ứng dụng", "app version" to "Phiên bản ứng dụng",
+        "check for updates" to "Kiểm tra cập nhật", "check update" to "Kiểm tra cập nhật",
+        "new version available" to "Có phiên bản mới", "update available" to "Có bản cập nhật",
+        "update now" to "Cập nhật ngay", "install app" to "Cài đặt ứng dụng",
+        "open app" to "Mở ứng dụng", "launch" to "Khởi chạy",
+        "select language" to "Chọn ngôn ngữ", "select country" to "Chọn quốc gia",
+        "select date" to "Chọn ngày", "select time" to "Chọn giờ",
+
+        // ----- v1.3.0: Quyen truy cap -----
+        "allow access" to "Cho phép truy cập", "grant access" to "Cấp quyền truy cập",
+        "camera permission" to "Quyền máy ảnh", "storage permission" to "Quyền bộ nhớ",
+        "microphone" to "Micro", "microphone permission" to "Quyền micro",
+        "location permission" to "Quyền vị trí", "contacts" to "Danh bạ",
+        "enable camera" to "Bật máy ảnh", "enable location" to "Bật vị trí",
+
+        // ----- v1.3.0: Mua sam / thanh toan -----
+        "rate us" to "Đánh giá chúng tôi", "rate this app" to "Đánh giá ứng dụng",
+        "leave a review" to "Viết đánh giá", "contact us" to "Liên hệ chúng tôi",
+        "contact support" to "Liên hệ hỗ trợ", "send feedback" to "Gửi phản hồi",
+        "follow us" to "Theo dõi chúng tôi",
+        "subscribe now" to "Đăng ký ngay", "upgrade" to "Nâng cấp",
+        "upgrade to pro" to "Nâng cấp lên Pro", "premium" to "Cao cấp",
+        "go premium" to "Nâng cấp Premium", "free trial" to "Dùng thử miễn phí",
+        "start free trial" to "Dùng thử miễn phí", "restore purchases" to "Khôi phục giao dịch mua",
+        "buy now" to "Mua ngay", "order now" to "Đặt hàng ngay",
+        "add to cart" to "Thêm vào giỏ", "view cart" to "Xem giỏ hàng",
+        "order" to "Đặt hàng", "orders" to "Đơn hàng", "my orders" to "Đơn hàng của tôi",
+        "order details" to "Chi tiết đơn hàng", "track order" to "Theo dõi đơn hàng",
+        "cancel order" to "Hủy đơn hàng", "products" to "Sản phẩm", "product" to "Sản phẩm",
+        "product details" to "Chi tiết sản phẩm", "in stock" to "Còn hàng",
+        "out of stock" to "Hết hàng", "on sale" to "Đang giảm giá", "sold out" to "Hết hàng",
+        "shop now" to "Mua sắm ngay", "wishlist" to "Danh sách yêu thích",
+        "add to wishlist" to "Thêm vào yêu thích",
+        "reviews" to "Đánh giá", "review" to "Đánh giá", "write a review" to "Viết đánh giá",
+        "rating" to "Xếp hạng", "ratings" to "Xếp hạng", "sold" to "Đã bán",
+        "featured" to "Nổi bật", "recommended for you" to "Gợi ý cho bạn",
+        "hot" to "Hot", "top" to "Hàng đầu", "latest" to "Mới nhất",
+        "categories" to "Danh mục", "all categories" to "Tất cả danh mục",
+        "brands" to "Thương hiệu", "brand" to "Thương hiệu",
+        "store" to "Cửa hàng", "stores" to "Cửa hàng", "shop" to "Cửa hàng",
+        "seller" to "Người bán", "buyers" to "Người mua", "quantity" to "Số lượng",
+        "weight" to "Khối lượng", "height" to "Chiều cao", "width" to "Chiều rộng",
+        "length" to "Chiều dài", "material" to "Chất liệu", "warranty" to "Bảo hành",
+        "return" to "Trả hàng", "returns" to "Trả hàng", "return policy" to "Chính sách trả hàng",
+        "free shipping" to "Miễn phí giao hàng", "fast delivery" to "Giao hàng nhanh",
+        "delivery address" to "Địa chỉ giao hàng", "shipping address" to "Địa chỉ giao hàng",
+        "payment method" to "Phương thức thanh toán", "credit card" to "Thẻ tín dụng",
+        "bank" to "Ngân hàng", "bank account" to "Tài khoản ngân hàng",
+        "tax" to "Thuế", "subtotal" to "Tạm tính", "total price" to "Tổng tiền",
+        "discount code" to "Mã giảm giá", "apply coupon" to "Áp dụng mã giảm giá",
+        "apply code" to "Áp dụng mã", "expired" to "Đã hết hạn",
+        "insufficient balance" to "Số dư không đủ", "not enough coins" to "Không đủ xu",
+        "payment failed" to "Thanh toán thất bại", "payment successful" to "Thanh toán thành công",
+
+        // ----- v1.3.0: Thoi gian -----
+        "just now" to "Vừa xong", "week" to "Tuần", "weeks" to "Tuần",
+        "month" to "Tháng", "months" to "Tháng", "year" to "Năm", "years" to "Năm",
+        "hour" to "Giờ", "hours" to "Giờ", "minute" to "Phút", "minutes" to "Phút",
+        "second" to "Giây", "seconds" to "Giây",
+        "morning" to "Buổi sáng", "afternoon" to "Buổi chiều", "evening" to "Buổi tối",
+        "good morning" to "Chào buổi sáng", "good afternoon" to "Chào buổi chiều",
+        "good evening" to "Chào buổi tối", "good night" to "Chúc ngủ ngon",
+        "monday" to "Thứ Hai", "tuesday" to "Thứ Ba", "wednesday" to "Thứ Tư",
+        "thursday" to "Thứ Năm", "friday" to "Thứ Sáu", "saturday" to "Thứ Bảy",
+        "sunday" to "Chủ Nhật",
+
+        // ----- v1.3.0: Loi / ket noi -----
+        "failed to load" to "Không thể tải", "failed to load data" to "Không thể tải dữ liệu",
+        "load failed" to "Tải thất bại", "network unavailable" to "Mạng không khả dụng",
+        "please check your connection" to "Vui lòng kiểm tra kết nối của bạn",
+        "check your internet connection" to "Kiểm tra kết nối Internet của bạn",
+        "check your connection and try again" to "Kiểm tra kết nối và thử lại",
+        "connection timed out" to "Kết nối đã hết thời gian chờ",
+        "server error" to "Lỗi máy chủ", "try again later" to "Thử lại sau",
+        "please try again later" to "Vui lòng thử lại sau",
+        "no connection" to "Không có kết nối", "you are offline" to "Bạn đang ngoại tuyến",
+        "connect to internet" to "Kết nối Internet",
+        "upload failed" to "Tải lên thất bại", "download failed" to "Tải xuống thất bại",
+        "file too large" to "Tệp quá lớn", "file not found" to "Không tìm thấy tệp",
+        "file format not supported" to "Định dạng tệp không được hỗ trợ",
+
+        // ----- v1.3.0: Dieu khoan / khac -----
+        "terms of service" to "Điều khoản dịch vụ",
+        "terms and conditions" to "Điều khoản và điều kiện",
+        "terms of use" to "Điều khoản sử dụng",
+        "privacy policy" to "Chính sách quyền riêng tư",
+        "user agreement" to "Thỏa thuận người dùng",
+        "accept all" to "Chấp nhận tất cả", "reject all" to "Từ chối tất cả",
+        "cookie" to "Cookie", "cookies" to "Cookie", "manage cookies" to "Quản lý cookie",
+        "wait" to "Chờ", "hold on" to "Chờ chút", "almost done" to "Gần xong rồi",
+        "well done" to "Làm tốt lắm", "good job" to "Làm tốt lắm",
+        "great" to "Rất tốt", "awesome" to "Tuyệt vời", "amazing" to "Tuyệt vời",
+        "congrats" to "Chúc mừng", "nice" to "Tuyệt",
+        "share to" to "Chia sẻ tới"
     )
 
     // Tu rieng / ten hang — khong viet thuong ky tu dau khi ban goc viet thuong
@@ -258,7 +435,9 @@ object UiGlossary {
         "duet", "stitch", "reels", "shorts", "story", "stories", "hashtag",
         "emoji", "meme", "vip", "pro", "beta", "oops", "tiktok", "youtube",
         "google", "facebook", "instagram", "twitter", "gmail", "android", "ios",
-        "apple", "iphone", "ipad", "x"
+        "apple", "iphone", "ipad", "x",
+        "vlog", "podcast", "blog", "livestream", "trailer", "premium", "pro",
+        "zalo", "momo", "shopee", "tiki", "lazada", "grab"
     )
 
     private val MAX_LEN = 64
@@ -279,7 +458,14 @@ object UiGlossary {
         Triple("storage", Regex("(?i)\\bkho lưu trữ\\b"), "bộ nhớ"),
         Triple("network", Regex("(?i)\\bmạng lưới\\b"), "mạng"),
         Triple("search", Regex("(?i)\\btra cứu\\b"), "tìm kiếm"),
-        Triple("privacy", Regex("(?i)\\bsự riêng tư\\b"), "quyền riêng tư")
+        Triple("privacy", Regex("(?i)\\bsự riêng tư\\b"), "quyền riêng tư"),
+        Triple("profile", Regex("(?i)\\bhồ sơ(?: cá nhân)?\\b"), "trang cá nhân"),
+        Triple("download", Regex("(?i)\\btải về\\b"), "tải xuống"),
+        Triple("password", Regex("(?i)\\bmật mã\\b"), "mật khẩu"),
+        Triple("email", Regex("(?i)\\bthư điện tử\\b"), "email"),
+        Triple("update", Regex("(?i)\\bnâng cấp\\b"), "cập nhật"),
+        Triple("internet", Regex("(?i)\\bmạng internet\\b"), "Internet"),
+        Triple("delete", Regex("(?i)\\bloại bỏ\\b"), "xóa")
     )
 
     /**
@@ -319,8 +505,9 @@ object UiGlossary {
             if (lower.contains(kw)) out = wrong.replace(out) { mm -> preserveCase(mm.value, fixed) }
         }
 
-        // 2. Chuan chinh ta Viet: "xoá" -> "xóa"
+        // 2. Chuan chinh ta Viet: "xoá" -> "xóa", "wifi" -> "Wi-Fi"
         out = out.replace("XOÁ", "XÓA").replace("Xoá", "Xóa").replace("xoá", "xóa")
+        out = out.replace(Regex("(?i)\\bwifi\\b"), "Wi-Fi")
 
         // 3. Trat tuon: don khoang trang, bo dau cach truoc dau cau / trong ngoac
         out = out.replace(SPACE_BEFORE_PUNCT, "$1")
@@ -365,6 +552,15 @@ object UiGlossary {
         }
         return out
     }
+
+    /**
+     * Kiem tra 1 tu (dang viet thuong) co phai ten rieng / viet tat khong duoc
+     * viet thuong ky tu dau (dung boi VietnamesePolisher khi viet hoa dau cau).
+     */
+    fun isProperNoun(wordLower: String): Boolean = wordLower.lowercase() in PROPER_NOUNS
+
+    /** Soi cheo kieu viet hoa — cho Phrasebook dung chung. */
+    fun applyCasePublic(source: String, out: String): String = applyCase(source, out)
 
     private fun preserveCase(matched: String, replacement: String): String {
         val firstLetter = matched.firstOrNull { it.isLetter() }
