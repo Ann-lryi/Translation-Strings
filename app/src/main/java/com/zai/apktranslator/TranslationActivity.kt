@@ -16,34 +16,47 @@ import com.zai.apktranslator.core.Exporter
 import com.zai.apktranslator.core.ResFile
 import com.zai.apktranslator.core.ResParser
 import com.zai.apktranslator.core.ResScanner
+import com.zai.apktranslator.core.ScanCache
 import com.zai.apktranslator.core.TranslatableUnit
 import com.zai.apktranslator.store.CheckpointStore
 import com.zai.apktranslator.translate.MlKitTranslator
 import com.zai.apktranslator.translate.TranslationEngine
 import com.zai.apktranslator.ui.LogAdapter
 import com.zai.apktranslator.ui.LogEntry
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import java.util.concurrent.ConcurrentLinkedQueue
 import java.util.concurrent.atomic.AtomicInteger
 
 /**
- * Man hinh dich: 2 worker song song + vong lap ve UI 200ms.
+ * Man hinh dich — v1.3.1 toi uu toc do + chong "do":
  *
- * Diem moi so voi phien ban cu:
- *  - Worker KHONG cap nhat UI truc tiep tung chuoi nua (nguyen nhan giay
- *    dien khi dich nhanh). Worker chi ghi so dem nguyen tu + hang doi log;
- *    1 "tick" 200ms tren luong chinh doc so dem + xe hang log ra RecyclerView
- *    (ListAdapter + DiffUtil chi chen dung dong moi).
- *  - Watchdog: neu khong co chuoi nao hoan thanh trong 90 giay khi dang
- *    chay (bo dich bi treo / thiet bi bi dong bang) -> tu dong tam dung de
- *    bao toan tien do, nguoi dung bam "Tiep tuc" de chay lai.
+ *  - Quet/parse tep chay HOAN TOAN tren luong IO, song song 4 tep, tung tep
+ *    co runCatching rieng (1 tep loi khong lam hong toan bo lan quet).
+ *    Truoc day parse chay tren main thread — tep lon lam giao dien dung.
+ *  - Tai dung ket qua quet o man hinh chinh qua ScanCache: bam "Bat dau
+ *    dich" la chay ngay, khong doc + parse lai toan bo XML nua (truoc day
+ *    nguoi dung phai cho 2 lan quet).
+ *  - 4 worker dich song song (truoc day 2) — nhanh gan gap doi voi tep dai.
+ *  - Checkpoint ghi lo (flush moi 25 dong) thay vi ghi dia tung chuoi —
+ *    cac worker khong con chen nhau cho doi dia.
+ *  - Moi thao tac load/flush checkpoint deu tren IO; tick 200ms van giu
+ *    giao dien khong giay khi dich hang nghin chuoi.
+ *  - Bat loi tong the: pipeline loi thi hien hop thoai ro rang, tien do
+ *    van duoc giu de dich tiep (khong crash mat tien do).
  */
 class TranslationActivity : AppCompatActivity() {
 
@@ -54,7 +67,8 @@ class TranslationActivity : AppCompatActivity() {
         private const val STATE_PAUSED = 3
         private const val STATE_STOPPED = 4
         private const val STATE_DONE = 5
-        private const val WORKERS = 2
+        private const val WORKERS = 4
+        private const val SCAN_PARALLEL = 4
         private const val UI_TICK_MS = 200L
         private const val WATCHDOG_TIMEOUT_MS = 90_000L
         private const val MAX_LOG_ROWS = 120
@@ -94,6 +108,10 @@ class TranslationActivity : AppCompatActivity() {
     private val keptCount = AtomicInteger(0)
     @Volatile private var currentPreview: String = ""
 
+    // Tien do quet tep (doc boi worker IO, ve boi tick 200ms tren main)
+    private val scanTotal = AtomicInteger(0)
+    private val scanDone = AtomicInteger(0)
+
     // Hang doi log ghi boi worker, xe boi tick 200ms (khong tranh chap UI)
     private val pendingLogs = ConcurrentLinkedQueue<LogEntry>()
 
@@ -101,6 +119,10 @@ class TranslationActivity : AppCompatActivity() {
     private val watchdogLastDone = AtomicInteger(0)
     @Volatile private var watchdogLastChangeAt = 0L
     @Volatile private var watchdogFired = false
+
+    // Scope doc lap de flush checkpoint sau main thread (onPause co the
+    // chay khi lifecycleScope sap bi huy)
+    private val bgScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     private val exportTree =
         registerForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
@@ -112,8 +134,9 @@ class TranslationActivity : AppCompatActivity() {
         setContentView(R.layout.activity_translation)
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
 
+        // Chi tao bo luu — viec doc tep progress.jsonl (co the rat dai) se
+        // chay tren IO trong pipeline, khong lam tre man hinh.
         checkpoint = CheckpointStore(this)
-        checkpoint.load()
 
         txtStatus = findViewById(R.id.txtStatus)
         txtProgress = findViewById(R.id.txtProgress)
@@ -151,6 +174,12 @@ class TranslationActivity : AppCompatActivity() {
             while (isActive) {
                 delay(UI_TICK_MS)
                 if (state == STATE_RUNNING || state == STATE_PAUSED) refreshProgressUi()
+                if (state == STATE_DOWNLOADING && scanTotal.get() > 0 &&
+                    scanDone.get() < scanTotal.get()
+                ) {
+                    txtStatus.text =
+                        getString(R.string.parsing_progress_fmt, scanDone.get(), scanTotal.get())
+                }
                 drainLogs()
                 watchdogCheck()
             }
@@ -172,7 +201,7 @@ class TranslationActivity : AppCompatActivity() {
         ) {
             watchdogFired = true
             paused = true
-            checkpoint.flush()
+            flushCheckpointAsync()
             state = STATE_PAUSED
             updateButtons()
             txtStatus.text = getString(R.string.paused)
@@ -205,7 +234,7 @@ class TranslationActivity : AppCompatActivity() {
         when (state) {
             STATE_RUNNING -> {
                 paused = true
-                checkpoint.flush()
+                flushCheckpointAsync()
                 state = STATE_PAUSED
                 txtStatus.text = getString(R.string.paused)
             }
@@ -225,7 +254,7 @@ class TranslationActivity : AppCompatActivity() {
             .setMessage(R.string.confirm_stop)
             .setPositiveButton(R.string.yes) { _, _ ->
                 jobRunning?.cancel()
-                checkpoint.flush()
+                flushCheckpointAsync()
                 paused = false
                 state = STATE_STOPPED
                 txtStatus.text = getString(R.string.stopped)
@@ -236,7 +265,6 @@ class TranslationActivity : AppCompatActivity() {
     }
 
     private fun startPipeline() {
-        val uri = treeUri ?: return
         paused = false
         watchdogFired = false
         state = STATE_DOWNLOADING
@@ -245,48 +273,96 @@ class TranslationActivity : AppCompatActivity() {
         progressBar.isIndeterminate = true
         txtProgress.text = ""
         txtCurrent.text = ""
+        scanTotal.set(0)
+        scanDone.set(0)
 
         jobRunning = lifecycleScope.launch {
-            val shared = MlKitTranslator(sourceLang)
-            sharedTranslator = shared
-
-            val modelOk = withContext(Dispatchers.IO) { shared.ensureModels() }
-            if (!modelOk) {
-                state = STATE_STOPPED
-                progressBar.isIndeterminate = false
-                txtStatus.text = getString(R.string.model_error)
-                updateButtons()
-                return@launch
+            try {
+                runPipeline()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                onPipelineError(e)
             }
-
-            txtStatus.text = getString(R.string.parsing_files)
-            val loaded = ArrayList<Pair<ResFile, List<TranslatableUnit>>>()
-            val scanned = withContext(Dispatchers.IO) {
-                ResScanner.listXmlFiles(this@TranslationActivity, uri)
-            }
-            for (f in scanned) {
-                val text = withContext(Dispatchers.IO) {
-                    ResScanner.readText(this@TranslationActivity, f.uri)
-                } ?: continue
-                if (!text.contains("<string") && !text.contains("<plurals") &&
-                    !text.contains("<string-array")
-                ) continue
-                val rf = ResFile(f.uri.toString(), f.displayName, f.relPath, text)
-                val units = ResParser.parse(rf)
-                if (units.isNotEmpty()) loaded.add(rf to units)
-            }
-            files = loaded
-            totalUnits = loaded.sumOf { it.second.count { u -> u.translatable } }
-            progressBar.isIndeterminate = false
-            progressBar.max = 100
-
-            runTranslation()
         }
+    }
+
+    /** Toan bo pha chuan bi + dich — loi bat tong the o startPipeline. */
+    private suspend fun runPipeline() {
+        val uri = treeUri ?: return
+
+        // 1. Doc tien do da luu (IO — tep progress co the rat dai voi hang
+        //    nghin chuoi; doc tren main thread la nguyen nhan do man hinh).
+        withContext(Dispatchers.IO) { checkpoint.load() }
+
+        // 2. Mo hinh dich
+        txtStatus.text = getString(R.string.checking_model)
+        val shared = MlKitTranslator(sourceLang)
+        sharedTranslator = shared
+        val modelOk = withContext(Dispatchers.IO) { shared.ensureModels() }
+        if (!modelOk) {
+            state = STATE_STOPPED
+            progressBar.isIndeterminate = false
+            txtStatus.text = getString(R.string.model_error)
+            updateButtons()
+            return
+        }
+
+        // 3. Danh sach tep: dung lai ket qua quet o man hinh chinh neu con
+        //    (khong doc + parse lai), khong thi quet song song tren IO.
+        val uriKey = uri.toString()
+        txtStatus.text = getString(R.string.parsing_files)
+        files = if (ScanCache.matches(uriKey)) {
+            ScanCache.files()
+        } else {
+            val parsed = scanFilesParallel(uri)
+            ScanCache.store(uriKey, parsed)
+            parsed
+        }
+        scanTotal.set(0)
+        totalUnits = files.sumOf { it.second.count { u -> u.translatable } }
+        progressBar.isIndeterminate = false
+        progressBar.max = 100
+
+        runTranslation()
+    }
+
+    /**
+     * Doc + parse song song 4 tep tren IO. Moi tep co runCatching rieng:
+     * tep XML loi/lech chi bi bo qua, khong lam hong toan bo lan quet.
+     */
+    private suspend fun scanFilesParallel(
+        uri: Uri
+    ): List<Pair<ResFile, List<TranslatableUnit>>> = withContext(Dispatchers.IO) {
+        val scanned = ResScanner.listXmlFiles(this@TranslationActivity, uri)
+        scanTotal.set(scanned.size)
+        val sem = Semaphore(SCAN_PARALLEL)
+        scanned.map { f ->
+            async {
+                sem.withPermit {
+                    val r = runCatching {
+                        val text = ResScanner.readText(this@TranslationActivity, f.uri)
+                            ?: return@runCatching null
+                        if (!text.contains("<string") && !text.contains("<plurals") &&
+                            !text.contains("<string-array")
+                        ) return@runCatching null
+
+                        val rf = ResFile(f.uri.toString(), f.displayName, f.relPath, text)
+                        val units = ResParser.parse(rf)
+                        if (units.none { it.translatable }) return@runCatching null
+                        rf to units
+                    }.getOrNull()
+                    scanDone.incrementAndGet()
+                    r
+                }
+            }
+        }.awaitAll().filterNotNull()
     }
 
     private suspend fun runTranslation() {
         state = STATE_RUNNING
         updateButtons()
+        txtStatus.text = getString(R.string.running)
         startTime = System.currentTimeMillis()
         doneCount.set(0)
         failCount.set(0)
@@ -362,7 +438,7 @@ class TranslationActivity : AppCompatActivity() {
             }
         }
 
-        checkpoint.flush()
+        withContext(Dispatchers.IO) { checkpoint.flush() }
         currentPreview = ""
         refreshProgressUi()
         drainLogs()
@@ -382,6 +458,25 @@ class TranslationActivity : AppCompatActivity() {
             .setMessage(message)
             .setPositiveButton(android.R.string.ok, null)
             .show()
+    }
+
+    /** Loi pipeline: bao ro cho nguoi dung, giu tien do de dich tiep. */
+    private fun onPipelineError(e: Exception) {
+        state = STATE_STOPPED
+        updateButtons()
+        val msg = e.message ?: e.javaClass.simpleName
+        txtStatus.text = getString(R.string.error_msg_fmt, msg)
+        flushCheckpointAsync()
+        AlertDialog.Builder(this)
+            .setTitle(R.string.error_title)
+            .setMessage(getString(R.string.error_msg_fmt, msg))
+            .setPositiveButton(android.R.string.ok, null)
+            .show()
+    }
+
+    /** Flush checkpoint tren IO — khong bao gio cham dia tren main thread. */
+    private fun flushCheckpointAsync() {
+        bgScope.launch { runCatching { checkpoint.flush() } }
     }
 
     private fun cleanPreview(s: String): String =
@@ -514,14 +609,14 @@ class TranslationActivity : AppCompatActivity() {
 
     override fun onPause() {
         super.onPause()
-        checkpoint.flush()
+        flushCheckpointAsync()
     }
 
     override fun onDestroy() {
         super.onDestroy()
         tickJob?.cancel()
         jobRunning?.cancel()
-        checkpoint.flush()
+        flushCheckpointAsync()
         sharedTranslator?.close()
     }
 }

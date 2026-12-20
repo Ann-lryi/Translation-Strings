@@ -20,6 +20,9 @@
     <string name="checking_model">Đang kiểm tra mô hình dịch… (lần đầu cần mạng để tải, mỗi ngôn ngữ ~30MB)</string>
     <string name="model_error">Không tải được mô hình dịch. Vui lòng kết nối mạng rồi bấm “Tiếp tục”.</string>
     <string name="parsing_files">Đang đọc tệp XML…</string>
+    <string name="parsing_progress_fmt">Đang đọc tệp %1$d/%2$d…</string>
+    <string name="error_title">Lỗi</string>
+    <string name="error_msg_fmt">Có lỗi: %1$s\n\nTiến độ đã được lưu an toàn — bấm “Tiếp tục” để dịch phần còn lại.</string>
     <string name="running">Đang dịch…</string>
     <string name="paused">Đã tạm dừng — tiến độ đã lưu</string>
     <string name="stopped">Đã dừng — tiến độ đã lưu. Bấm “Tiếp tục” để dịch tiếp.</string>
