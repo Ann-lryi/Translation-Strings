@@ -3,7 +3,7 @@ package com.zai.apktranslator.translate
 import java.util.concurrent.atomic.AtomicInteger
 
 /**
- * DONG CO TU DIEN TRUNG->VIET NGOAI TUYEN — V1.5.0 (phan 1/3: du lieu).
+ * DONG CO TU DIEN TRUNG->VIET NGOAI TUYEN — V1.5.0.
  *
  * Vi sao co bo nay: ML Kit tai mo hinh dich qua ha tang Google Play
  * Services (Firebase). Tren thiet bi khong co/lo GMS, viec tai mo hinh
@@ -11,9 +11,9 @@ import java.util.concurrent.atomic.AtomicInteger
  * ~190 nhan UI chinh xac. Bo nay khep lai khoang trong do:
  *
  *  1. TU DIEN LON: 1303 muc Trung->Viet (du lieu sinh da gop san ca
- *     280 nhan UI cua UiGlossary nen khong con trung lap). Them ~268
- *     cau Trung thong dung tra sach (ZhPhraseData.kt) — ham dich mo
- *     rong nam trong ZhDictionaryExt.kt.
+ *     280 nhan UI cua UiGlossary nen khong con trung lap), nam o
+ *     ZhDictData1.kt + ZhDictData2.kt; ham dich mo rong (phan doan
+ *     khop dai nhat + dao nguoc so hu) nam o ZhDictionaryExt.kt.
  *  2. PHAN DOAN KHOP DAI NHAT: cau dai duoc cat thanh tu, dich tung
  *     tu theo tu dien, ghep lai dung thu tu; chu Han chua co trong
  *     tu dien duoc GIU NGUYEN vi tri (khong bao gio lam lech cau).
@@ -22,12 +22,9 @@ import java.util.concurrent.atomic.AtomicInteger
  *  4. CHAY 100% OFFLINE: khong mang, khong Google Play Services,
  *     khong phu thuoc ML Kit — nhanh, xac dinh, lap lai duoc.
  *
- * Sinh tu dong boi scripts/gen_zh_dictionary_v15.py — KHONG sua tay
- * du lieu blob; them muc moi vao scripts/zh_words_*.py roi chay lai
- * generator.
- *
- * Tach thanh 3 tep de moi tep duoi 25KB: ZhDictionary.kt (du lieu chinh),
- * ZhPhraseData.kt (sach cau), ZhDictionaryExt.kt (ham dich mo rong).
+ * Du lieu nen DEFLATE (raw) + Base64; mo dong = "key=value"
+ * (key la chu Han, value la ban dich Viet). Sinh tu dong boi
+ * scripts/gen_zh_dictionary_v15.py — KHONG sua tay du lieu blob.
  */
 object ZhDictionary {
 
@@ -53,7 +50,7 @@ object ZhDictionary {
     }
 
     internal fun parsePairs(raw: String): Map<String, String> {
-        val m = HashMap<String, String>(1600)
+        val m = HashMap<String, String>(1400)
         for (line in raw.split('\n')) {
             if (line.isEmpty()) continue
             val i = line.indexOf('=')
@@ -63,13 +60,11 @@ object ZhDictionary {
         return m
     }
 
-    /** Tu dien day du: 1303 muc bo sung + toan bo nhan UiGlossary.ZH_TERMS. */
+    /** Tu dien day du 1303 muc Trung->Viet (gop 2 phan du lieu). */
     internal val EXTRA: Map<String, String> by lazy {
-        parsePairs(inflateToString(DICT_DATA_B64))
+        val merged = HashMap<String, String>(1400)
+        merged.putAll(parsePairs(inflateToString(ZhDictData1.DICT_PART1_B64)))
+        merged.putAll(parsePairs(inflateToString(ZhDictData2.DICT_PART2_B64)))
+        merged
     }
-
-    // --------------------------------------------------------------
-    // DU LIEU TU DIEN — nen DEFLATE + Base64 (giam ~60% dung luong).
-    // Mo dong = "key=value" (key la chu Han, value la ban dich Viet).
-    // --------------------------------------------------------------
-    private const val DICT_DATA_B64 =
+}
