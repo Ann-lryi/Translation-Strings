@@ -23,13 +23,16 @@ class TranslateFailedException(val preview: String) :
  *
  *  1. Boc tach placeholder / xliff / entity / CDATA / email / @string/ / URL
  *     / emoji thanh token giu nguyen 100% (may dich khong nhin thay).
- *  2. CHE DO MAT NA (mac diem BAT): thay moi token bang mat na co so {0},
- *     {1}... roi gui CA CAU cho bo dich — bo dich thay nguyen canh cau thay
- *     vi tung manh ("of" trong "Page %d of %d" khong the dich dung). Ket qua
- *     duoc kiem tra: moi mat na xuat hien dung 1 lan, khong sot ky tu la;
- *     khong hop le thi thu kieu mat na ke tiep roi ROI VE CAT DOAN nhu cu.
+ *  2. CHE DO MAT NA (mac diem BAT, chia se cau dao): thay moi token bang mat
+ *     na co so {0}, {1}... roi gui CA CAU cho bo dich — bo dich thay nguyen
+ *     canh cau thay vi tung manh ("of" trong "Page %d of %d" khong the dich
+ *     dung). Ket qua duoc kiem tra: moi mat na xuat hien dung 1 lan, khong
+ *     sot ky tu la; khong hop le thi thu kieu mat na ke tiep roi ROI VE CAT
+ *     DOAN nhu cu. Cau dao MaskHealth dung CHUNG giua moi worker: qua 40 mau
+ *     ma ti le that bai > 30% thi tu tat mat na cho phien.
  *  3. Thu tu tra tu dien moi (sua D2): tu dien nguoi dung -> sach cu (Trung)
- *     -> tu dien UI phan theo ngon ngu nguon (D10) -> giu nguyen -> bo dich.
+ *     -> tu dien UI (chi nguon en/zh — sua D10 ngay trong engine) -> giu
+ *     nguyen -> bo dich.
  *  4. Chu IN HOA ngan chi duoc "giu nguyen" voi chu Latin ASCII (sua D1:
  *     chu Han/Thai/Hindi/Hangul khong phan biet hoa/thuong — truoc day bi
  *     coi la viet tat nen BI GIU NGUYEN, khong dich).
@@ -41,7 +44,7 @@ class TranslateFailedException(val preview: String) :
  *     nguon khong dau cach (sua D3), escape an toan aapt (sua D15: & tho).
  *  7. CONG QA (Phase 4, mac diem BAT): kiem tra bat bien ky thuat
  *     (QaChecks) — vi pham ERROR thi KHONG xuat ban dich (tra null => giu
- *     ban goc de tep van build duoc); WARN ghi vao bao cao can soat.
+ *     ban goc de tep van build duoc); WARN ghi vao bao cao can soat (qaSink).
  *
  * Tra ve null neu chuoi khong can dich (skip hop le). Nem
  * [TranslateFailedException] neu bo dich that bai — worker KHONG luu
@@ -50,7 +53,7 @@ class TranslateFailedException(val preview: String) :
 class TranslationEngine(
     private val translator: TextTranslator,
     private val skipAlreadyVietnamese: Boolean = true,
-    private val maskPolicy: MaskPolicy = MaskPolicy.OFF,
+    private val maskPolicy: MaskPolicy = SHARED_MASK_POLICY,
     private val userGlossary: UserGlossary? = null,
     private val qaSink: QaSink? = null
 ) {
@@ -64,7 +67,28 @@ class TranslationEngine(
 
         // Nguon la tieng Trung (TranslateLanguage.CHINESE == "zh")
         private const val LANG_ZH = "zh"
+
+        /**
+         * Mat na mac diem BAT voi MOT cau dao MaskHealth dung CHUNG cho moi
+         * engine/worker — dung thiet ke cua ke hoach (dem chung toan phien).
+         * Kieu BRACE thu truoc, BRACKET_HASH thu sau; ca hai hong thi roi ve
+         * cat doan nhu cu (khong bao gio chan quy trinh).
+         */
+        private val SHARED_MASK_POLICY = MaskPolicy(
+            listOf(MaskStyle.BRACE, MaskStyle.BRACKET_HASH)
+        )
     }
+
+    /**
+     * Tuong thich nguoc v1.5.0: Activity cu goi
+     * `TranslationEngine(translator, sourceLang)` — giu nguyen call site,
+     * mat na + cong QA tu dong BAT qua mac diem.
+     */
+    constructor(translator: TextTranslator, sourceLang: String) : this(
+        translator,
+        skipAlreadyVietnamese = true,
+        maskPolicy = SHARED_MASK_POLICY
+    )
 
     private val lang: String get() = translator.sourceLang
     private val english: Boolean get() = lang == "en"
@@ -222,8 +246,12 @@ class TranslationEngine(
         // 2. Sach cu — cau nguyen khu thuong gap (chi nguon Trung)
         if (lang == LANG_ZH) Phrasebook.lookup(core)?.let { return it }
 
-        // 3. Tu dien UI chuan — phan theo ngon ngu nguon (D10)
-        UiGlossary.lookup(core, lang)?.let { return it }
+        // 3. Tu dien UI chuan — CHI khi nguon la tieng Anh hoac Trung (sua D10
+        //    ngay trong engine: tranh "Gift"/"Tip" dich nham voi nguon Duc,
+    //    Bo Dao Nha, Tay Ban Nha...). Ngon ngu khac de bo dich xu ly.
+        if (lang == "en" || lang == LANG_ZH) {
+            UiGlossary.lookup(core)?.let { return it }
+        }
 
         return null
     }
@@ -249,8 +277,7 @@ class TranslationEngine(
         }
         return UiGlossary.polish(
             core,
-            VietnamesePolisher.deepPolish(core, translated),
-            english
+            VietnamesePolisher.deepPolish(core, translated)
         )
     }
 
