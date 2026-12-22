@@ -56,7 +56,9 @@ data class TranslatableUnit(
         /**
          * v2 (v1.6.0): sua D1-D15 + che do mat na + cong QA — ket qua pipeline
          * v1 (v1.5.0 tro ve truoc) khong duoc tai su dung.
+         * v3 (v1.7.0): ap D8/D9/D10 (camelCase + PAIR_FIX ranh gioi tu +
+         * tu dien UI phan ngon ngu) — ket qua pipeline v2 khong tai su dung.
          */
-        const val PIPELINE_VERSION = 2
+        const val PIPELINE_VERSION = 3
     }
 }

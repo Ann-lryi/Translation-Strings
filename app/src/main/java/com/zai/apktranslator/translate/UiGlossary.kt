@@ -454,24 +454,28 @@ object UiGlossary {
     private val QUOTE_CHARS = "\"'“”‘’«»"
     // Trat tuon cua ban dich ML Kit
     private val SPACE_BEFORE_PUNCT = Regex("\\s+([,.!?;:…])")
-    private val MULTI_SPACE = Regex("[\\u00A0\\u2007\\u202F \\t]{2,}")
+    private val MULTI_SPACE = Regex("[\u00A0\u2007\u202F \t]{2,}")
     private val SPACE_IN_PARENS_OPEN = Regex("\\(\\s+")
     private val SPACE_IN_PARENS_CLOSE = Regex("\\s+\\)")
 
-    // Thuat ngu dich sai pho bien: tu khoa trong ban goc -> (loi dich, ket qua chuan)
+    // Thuat ngu dich sai pho bien: tu khoa ban goc -> (loi dich, ket qua chuan)
+    // v1.7.0 — sua loi D9: tu khoa la regex \b…\b thay cho chuoi con — truoc
+    // day "Research tools" (chua "search") cung kich hoat quy tac "search"
+    // lam dich sai "tra cứu" thanh "tìm kiếm". v1.7.0 — D10: tu khoa chi ap
+    // dung khi nguon la tieng Anh (polish dua theo englishSource).
     private val PAIR_FIXES = listOf(
-        Triple("settings", Regex("(?i)\\bthiết (?:lập|đặt)\\b"), "cài đặt"),
-        Triple("storage", Regex("(?i)\\bkho lưu trữ\\b"), "bộ nhớ"),
-        Triple("network", Regex("(?i)\\bmạng lưới\\b"), "mạng"),
-        Triple("search", Regex("(?i)\\btra cứu\\b"), "tìm kiếm"),
-        Triple("privacy", Regex("(?i)\\bsự riêng tư\\b"), "quyền riêng tư"),
-        Triple("profile", Regex("(?i)\\bhồ sơ(?: cá nhân)?\\b"), "trang cá nhân"),
-        Triple("download", Regex("(?i)\\btải về\\b"), "tải xuống"),
-        Triple("password", Regex("(?i)\\bmật mã\\b"), "mật khẩu"),
-        Triple("email", Regex("(?i)\\bthư điện tử\\b"), "email"),
-        Triple("update", Regex("(?i)\\bnâng cấp\\b"), "cập nhật"),
-        Triple("internet", Regex("(?i)\\bmạng internet\\b"), "Internet"),
-        Triple("delete", Regex("(?i)\\bloại bỏ\\b"), "xóa")
+        Triple(Regex("(?i)\\bsettings?\\b"), Regex("(?i)\\bthiết (?:lập|đặt)\\b"), "cài đặt"),
+        Triple(Regex("(?i)\\bstorage\\b"), Regex("(?i)\\bkho lưu trữ\\b"), "bộ nhớ"),
+        Triple(Regex("(?i)\\bnetworks?\\b"), Regex("(?i)\\bmạng lưới\\b"), "mạng"),
+        Triple(Regex("(?i)\\bsearch(?:es|ing)?\\b"), Regex("(?i)\\btra cứu\\b"), "tìm kiếm"),
+        Triple(Regex("(?i)\\bprivacy\\b"), Regex("(?i)\\bsự riêng tư\\b"), "quyền riêng tư"),
+        Triple(Regex("(?i)\\bprofile\\b"), Regex("(?i)\\bhồ sơ(?: cá nhân)?\\b"), "trang cá nhân"),
+        Triple(Regex("(?i)\\bdownload\\b"), Regex("(?i)\\btải về\\b"), "tải xuống"),
+        Triple(Regex("(?i)\\bpassword\\b"), Regex("(?i)\\bmật mã\\b"), "mật khẩu"),
+        Triple(Regex("(?i)\\bemail\\b"), Regex("(?i)\\bthư điện tử\\b"), "email"),
+        Triple(Regex("(?i)\\bupdate\\b"), Regex("(?i)\\bnâng cấp\\b"), "cập nhật"),
+        Triple(Regex("(?i)\\binternet\\b"), Regex("(?i)\\bmạng internet\\b"), "Internet"),
+        Triple(Regex("(?i)\\bdelete\\b"), Regex("(?i)\\bloại bỏ\\b"), "xóa")
     )
 
     // ------------------------------------------------------------------
@@ -620,8 +624,16 @@ object UiGlossary {
     /**
      * Tra ket qua chuan neu [core] la 1 nhan UI co trong tu dien (da xu ly
      * dau cau cuoi + kieu viet hoa). Tra ve null neu khong co trong tu dien.
+     *
+     * v1.7.0 — sua loi D10: tu dien phan theo NGON NGU NGUON. Truoc day key
+     * tieng Anh (Gift, Tip, Note...) ap dung cho moi nguon — trong tieng Duc
+     * "Gift" la chat doc, dich nham "Quà tặng". Nay:
+     *  - "en"  -> chi TERMS (key tieng Anh)
+     *  - "zh"  -> chi ZH_TERMS (key Trung, sau khi Phan the -> Gian the)
+     *  - null  -> ca hai (tuong thich nguoi goi cu)
+     *  - khac  -> khong tra gi (de bo dich xu ly theo ngon ngu do)
      */
-    fun lookup(core: String): String? {
+    fun lookup(core: String, sourceLang: String? = null): String? {
         if (core.length > MAX_LEN) return null
         // Tach nhay boc dau/cuoi: "Settings" -> Settings
         var start = 0
@@ -637,22 +649,32 @@ object UiGlossary {
         val stem = if (m != null) inner.substring(0, m.range.first).trim() else inner
 
         val key = stem.lowercase().replace('\u2019', '\'')
-        val value = TERMS[key] ?: ZH_TERMS[stem] ?: return null
+        val value = when (sourceLang) {
+            "en" -> TERMS[key]
+            "zh" -> ZH_TERMS[stem]
+            null -> TERMS[key] ?: ZH_TERMS[stem]
+            else -> null
+        } ?: return null
         return applyCase(inner, value + punct)
     }
 
     /**
      * Lam mem ket qua dich ML Kit: chuan hoa dau cau, khoang trang, thuat
      * ngu va kieu viet hoa theo ban goc.
+     *
+     * v1.7.0: [englishSource] — nhom quy tac PAIR_FIXES dua tren tu khoa
+     * tieng Anh chi ap dung khi nguon la tieng Anh (D10); tu khoa la regex
+     * \b…\b thay cho chuoi con (D9).
      */
-    fun polish(source: String, translated: String): String {
+    fun polish(source: String, translated: String, englishSource: Boolean = true): String {
         var out = translated.trim()
         if (out.isEmpty() || out == "null") return translated
 
         // 1. Sua thuat ngu pho bien dua vao tu khoa trong ban goc
-        val lower = source.lowercase()
-        for ((kw, wrong, fixed) in PAIR_FIXES) {
-            if (lower.contains(kw)) out = wrong.replace(out) { mm -> preserveCase(mm.value, fixed) }
+        if (englishSource) {
+            for ((kw, wrong, fixed) in PAIR_FIXES) {
+                if (kw.containsMatchIn(source)) out = wrong.replace(out) { mm -> preserveCase(mm.value, fixed) }
+            }
         }
 
         // 2. Chuan chinh ta Viet: "xoá" -> "xóa", "wifi" -> "Wi-Fi"
@@ -693,18 +715,23 @@ object UiGlossary {
         // Ban goc IN HOA -> ket qua IN HOA (tieu de muc trong app)
         if (letters >= 2 && source == source.uppercase()) return out.uppercase()
         // Ban goc viet thuong -> viet thuong tu dau (tranh ten rieng / viet tat)
-        val srcFirst = source.firstOrNull { it.isLetter() }
-        if (srcFirst != null && srcFirst.isLowerCase()) {
-            val wm = Regex("\\p{L}+").find(out) ?: return out
-            val w = wm.value
-            if (!w.all { it.isUpperCase() } && w.lowercase() !in PROPER_NOUNS) {
-                // Kiem tra ca "dau" den khoang trang dau tien (bat ca Wi-Fi,
-                // MP4, QR-Code... vi \\p{L} khong gom dau gach noi)
-                val headEnd = out.indexOfFirst { it.isWhitespace() }
-                    .let { if (it < 0) out.length else it }
-                if (out.substring(0, headEnd).lowercase() !in PROPER_NOUNS) {
-                    return out.replaceRange(wm.range, w.replaceFirstChar { it.lowercaseChar() })
-                }
+        // v1.7.0 — sua loi D8: khong viet thuong tu dau khi tu dau cua BAN GOC
+        // la dang camelCase (iPhone, eBay, macOS...) — truoc day "iPhone
+        // settings" ra "cài đặt iPhone" voi "c" thuong.
+        val trimmed = source.trimStart()
+        val first = trimmed.firstOrNull() ?: return out
+        if (!first.isLowerCase()) return out
+        val firstWord = trimmed.takeWhile { !it.isWhitespace() }
+        if (firstWord.drop(1).any { it.isUpperCase() }) return out
+        val wm = Regex("\\p{L}+").find(out) ?: return out
+        val w = wm.value
+        if (!w.all { it.isUpperCase() } && w.lowercase() !in PROPER_NOUNS) {
+            // Kiem tra ca "dau" den khoang trang dau tien (bat ca Wi-Fi,
+            // MP4, QR-Code... vi \\p{L} khong gom dau gach noi)
+            val headEnd = out.indexOfFirst { it.isWhitespace() }
+                .let { if (it < 0) out.length else it }
+            if (out.substring(0, headEnd).lowercase() !in PROPER_NOUNS) {
+                return out.replaceRange(wm.range, w.replaceFirstChar { it.lowercaseChar() })
             }
         }
         return out
