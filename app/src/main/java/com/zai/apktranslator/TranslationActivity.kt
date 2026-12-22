@@ -2,6 +2,7 @@ package com.zai.apktranslator
 
 import android.net.Uri
 import android.os.Bundle
+import android.provider.DocumentsContract
 import android.view.WindowManager
 import android.widget.Button
 import android.widget.TextView
@@ -19,8 +20,12 @@ import com.zai.apktranslator.core.ResScanner
 import com.zai.apktranslator.core.ScanCache
 import com.zai.apktranslator.core.TranslatableUnit
 import com.zai.apktranslator.store.CheckpointStore
+import com.zai.apktranslator.translate.MaskPolicy
+import com.zai.apktranslator.translate.MaskStyle
 import com.zai.apktranslator.translate.MlKitTranslator
 import com.zai.apktranslator.translate.TranslationEngine
+import com.zai.apktranslator.translate.UserGlossary
+import com.zai.apktranslator.qa.QaReport
 import com.zai.apktranslator.ui.LogAdapter
 import com.zai.apktranslator.ui.LogEntry
 import kotlinx.coroutines.CancellationException
@@ -30,6 +35,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
@@ -52,6 +58,16 @@ import java.util.concurrent.atomic.AtomicInteger
  *    client moi (hic ngan han cua ML Kit thuong tu phuc).
  *  - Giu nguyen toi uu v1.3.1: quet/parse IO song song, 4 worker dich,
  *    checkpoint ghi lo, tick UI 200ms, watchdog 90s, bat loi tong the.
+ *
+ * v1.7.0 — noi day day du voi engine v1.6.0:
+ *  - Che do mat na nguyen cau BAT voi MOT doi tuong MaskPolicy dung chung
+ *    cho moi worker (cau dao MaskHealth dem chung toan phien).
+ *  - Nap tu dien thuat ngu nguoi dung tu tep user_glossary.tsv dat trong
+ *    thu muc nguoi dung chon (khong co tep thi bo qua, khong loi).
+ *  - Cong QA (QaReport) nhan ket qua tu moi worker: cuoi luot dich xuat
+ *    qa-report.tsv de soat bang Excel/Sheets; chuoi bi tu choi (vi pham
+ *    bat bien) duoc ghi chu ro trong hop thoai hoan tat.
+ *  - Huy bgScope trong onDestroy (khong con leak coroutine).
  */
 class TranslationActivity : AppCompatActivity() {
 
@@ -94,6 +110,19 @@ class TranslationActivity : AppCompatActivity() {
     private var sharedTranslator: MlKitTranslator? = null
 
     private var files: List<Pair<ResFile, List<TranslatableUnit>>> = emptyList()
+
+    // v1.7.0 — che do mat na: MOT doi tuong dung chung cho moi worker de cau
+    // dao (MaskHealth) dem chung toan phien. Kieu BRACE thu truoc,
+    // BRACKET_HASH thu sau; ca hai hong thi roi ve cat doan nhu cu.
+    private val sharedMaskPolicy = MaskPolicy(listOf(MaskStyle.BRACE, MaskStyle.BRACKET_HASH))
+
+    // Tu dien thuat ngu nguoi dung: tep "user_glossary.tsv" dat TRONG thu muc
+    // nguoi dung chon (cung cap voi values/). Khong co tep thi bo qua.
+    @Volatile private var userGlossary: UserGlossary? = null
+
+    // Bao cao QA cua luot dich hien tai (cong QA nam trong engine)
+    @Volatile private var qaReport: QaReport? = null
+
     private var totalUnits = 0
     private var baselineDone = 0
     private var startTime = 0L
@@ -325,7 +354,60 @@ class TranslationActivity : AppCompatActivity() {
         progressBar.isIndeterminate = false
         progressBar.max = 100
 
+        // v1.7.0: nap tu dien nguoi dung (neu co user_glossary.tsv trong thu
+        // muc nguoi dung chon). Loi cu phap tung dong khong lam hong dich —
+        // chi ghi vao warnings va hien len log de nguoi dung sua.
+        userGlossary = loadUserGlossary()
+        userGlossary?.let { ug ->
+            if (ug.warnings.isNotEmpty()) {
+                pendingLogs.add(
+                    LogEntry(
+                        "•",
+                        "user_glossary.tsv: " + ug.warnings.take(3).joinToString("; "),
+                        true
+                    )
+                )
+            }
+        }
+
         runTranslation()
+    }
+
+    /**
+     * Tim tep "user_glossary.tsv" ngay trong thu muc nguoi dung chon (root
+     * cua treeUri), doc van ban va parse. Khong co tep -> null.
+     */
+    private fun loadUserGlossary(): UserGlossary? {
+        val uri = treeUri ?: return null
+        return runCatching {
+            val cr = contentResolver
+            val rootDoc = DocumentsContract.buildDocumentUriUsingTree(
+                uri, DocumentsContract.getTreeDocumentId(uri)
+            )
+            val childrenUri = DocumentsContract.buildChildDocumentsUriUsingTree(
+                rootDoc, DocumentsContract.getDocumentId(rootDoc)
+            )
+            var text: String? = null
+            cr.query(
+                childrenUri,
+                arrayOf(
+                    DocumentsContract.Document.COLUMN_DOCUMENT_ID,
+                    DocumentsContract.Document.COLUMN_DISPLAY_NAME
+                ),
+                null, null, null
+            )?.use { c ->
+                while (c.moveToNext()) {
+                    if ("user_glossary.tsv".equals(c.getString(1), ignoreCase = true)) {
+                        val doc = DocumentsContract.buildDocumentUriUsingTree(rootDoc, c.getString(0))
+                        text = cr.openInputStream(doc)?.use { ins ->
+                            ins.bufferedReader(Charsets.UTF_8).readText()
+                        }
+                        break
+                    }
+                }
+            }
+            text?.let { UserGlossary.parse(it) }
+        }.getOrNull()
     }
 
     /**
@@ -374,6 +456,11 @@ class TranslationActivity : AppCompatActivity() {
         watchdogLastChangeAt = startTime
         watchdogFired = false
 
+        // v1.7.0: bao cao QA moi cho moi luot dich (cong QA nam trong engine:
+        // co ERROR thi ban dich bi tu choi — giu ban goc — va ghi vao bao cao)
+        val report = QaReport()
+        qaReport = report
+
         val jobs = ArrayList<TranslatableUnit>()
         var base = 0
         for ((_, units) in files) {
@@ -400,9 +487,16 @@ class TranslationActivity : AppCompatActivity() {
             }
             repeat(WORKERS) {
                 launch(Dispatchers.IO) {
-                    // Moi worker mot client ML Kit rieng de an toan thread
+                    // Moi worker mot client ML Kit rieng de an toan thread.
+                    // v1.7.0: engine dung TextTranslator + mat na chung + tu
+                    // dien nguoi dung + cong QA chung.
                     val translator = MlKitTranslator(sourceLang)
-                    val engine = TranslationEngine(translator, sourceLang)
+                    val engine = TranslationEngine(
+                        translator,
+                        maskPolicy = sharedMaskPolicy,
+                        userGlossary = userGlossary,
+                        qaSink = report
+                    )
                     try {
                         for (u in chan) {
                             while (paused && coroutineContext.isActive) delay(150)
@@ -413,7 +507,7 @@ class TranslationActivity : AppCompatActivity() {
 
                             when {
                                 res.isSuccess && ok == null -> {
-                                    // Skip hop le: khong can dich -> giu ban goc
+                                    // Skip hop le / bi cong QA tu choi: giu ban goc
                                     checkpoint.put(u.checkpointKey, u.originalBody)
                                     keptCount.incrementAndGet()
                                     pendingLogs.add(
@@ -479,7 +573,12 @@ class TranslationActivity : AppCompatActivity() {
                 repeat(WORKERS) {
                     launch(Dispatchers.IO) {
                         val translator = MlKitTranslator(sourceLang)
-                        val engine = TranslationEngine(translator, sourceLang)
+                        val engine = TranslationEngine(
+                            translator,
+                            maskPolicy = sharedMaskPolicy,
+                            userGlossary = userGlossary,
+                            qaSink = report
+                        )
                         try {
                             for (u in chan2) {
                                 while (paused && coroutineContext.isActive) delay(150)
@@ -518,6 +617,27 @@ class TranslationActivity : AppCompatActivity() {
         }
 
         withContext(Dispatchers.IO) { checkpoint.flush() }
+
+        // v1.7.0: xuat bao cao QA (qa-report.tsv) neu co chuoi can soat / bi
+        // tu choi, de soat bang Excel/Sheets va chinh sua nhap lai.
+        if (report.all().isNotEmpty()) {
+            val rej = report.rejected().size
+            val top = report.summary().take(4).joinToString(", ") { "${it.first}:${it.second}" }
+            val f = runCatching {
+                withContext(Dispatchers.IO) {
+                    Exporter.writeLocal(this@TranslationActivity, "qa-report.tsv", report.toTsv())
+                }
+            }.getOrNull()
+            pendingLogs.add(
+                LogEntry(
+                    "•",
+                    getString(R.string.qa_log_fmt, report.all().size, rej, top) +
+                        (f?.let { " → ${it.absolutePath}" } ?: ""),
+                    true
+                )
+            )
+        }
+
         currentPreview = ""
         refreshProgressUi()
         drainLogs()
@@ -539,7 +659,11 @@ class TranslationActivity : AppCompatActivity() {
         }
         AlertDialog.Builder(this)
             .setTitle(R.string.done_title)
-            .setMessage(message)
+            .setMessage(
+                if (report.rejected().isNotEmpty())
+                    message + getString(R.string.qa_rejected_note_fmt, report.rejected().size)
+                else message
+            )
             .setPositiveButton(android.R.string.ok, null)
             .show()
     }
@@ -702,5 +826,6 @@ class TranslationActivity : AppCompatActivity() {
         jobRunning?.cancel()
         flushCheckpointAsync()
         sharedTranslator?.close()
+        bgScope.cancel()
     }
 }

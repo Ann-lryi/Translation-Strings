@@ -21,6 +21,7 @@ import com.zai.apktranslator.core.ResFile
 import com.zai.apktranslator.core.ResParser
 import com.zai.apktranslator.core.ResScanner
 import com.zai.apktranslator.core.ScanCache
+import com.zai.apktranslator.core.TranslatableUnit
 import com.zai.apktranslator.store.CheckpointStore
 import com.zai.apktranslator.ui.FileAdapter
 import com.zai.apktranslator.ui.FileRow
@@ -120,6 +121,9 @@ class MainActivity : AppCompatActivity() {
         }
         prefs.edit().putString("tree_uri", uri.toString()).apply()
         pickedUri = uri
+        // Chon lai thu muc = y dinh doc du lieu MOI tu dia — khong dung cache
+        // cu (tep ben ngoai co the da doi).
+        ScanCache.clear()
         scan()
     }
 
@@ -141,36 +145,52 @@ class MainActivity : AppCompatActivity() {
                 ResScanner.listXmlFiles(this@MainActivity, uri)
             }
 
-            // Quet song song 4 tep cung luc (gioi han boi Semaphore de ton RAM)
-            // thay vi doc tuan tu tung tep — nhanh gap nhieu lan voi APK lon.
-            // Ket qua parse duoc giu lai trong ScanCache de man hinh dich
-            // khong phai doc + parse lai toan bo XML (het cho 2 lan).
-            val sem = Semaphore(4)
-            val results = files.map { f ->
-                async(Dispatchers.IO) {
-                    sem.withPermit {
-                        val text = ResScanner.readText(this@MainActivity, f.uri)
-                            ?: return@withPermit null
-                        if (!text.contains("<string") && !text.contains("<plurals") &&
-                            !text.contains("<string-array")
-                        ) return@withPermit null
-
-                        val rf = ResFile(f.uri.toString(), f.displayName, f.relPath, text)
-                        val units = ResParser.parse(rf)
+            // v1.7.0: khi quay ve tu man hinh dich, ket qua parse van con trong
+            // ScanCache — chi tinh lai so chuoi da dich tu checkpoint, KHONG
+            // doc + parse lai toan bo XML (truoc day onResume luon quet lai,
+            // cham voi tep lon).
+            val uriKey = uri.toString()
+            val results: List<Pair<FileRow, Pair<ResFile, List<TranslatableUnit>>>> =
+                if (ScanCache.matches(uriKey)) {
+                    ScanCache.files().mapNotNull { (rf, units) ->
                         val translatable = units.count { it.translatable }
-                        if (translatable == 0) return@withPermit null
-
+                        if (translatable == 0) return@mapNotNull null
                         val done = units.count {
                             it.translatable && checkpoint.get(it.checkpointKey) != null
                         }
-                        FileRow(f.displayName, translatable, done) to (rf to units)
+                        FileRow(rf.displayName, translatable, done) to (rf to units)
                     }
+                } else {
+                    // Quet song song 4 tep cung luc (gioi han boi Semaphore de
+                    // ton RAM). Ket qua parse duoc giu lai trong ScanCache de
+                    // man hinh dich khong phai doc + parse lai toan bo XML.
+                    val sem = Semaphore(4)
+                    files.map { f ->
+                        async(Dispatchers.IO) {
+                            sem.withPermit {
+                                val text = ResScanner.readText(this@MainActivity, f.uri)
+                                    ?: return@withPermit null
+                                if (!text.contains("<string") && !text.contains("<plurals") &&
+                                    !text.contains("<string-array")
+                                ) return@withPermit null
+
+                                val rf = ResFile(f.uri.toString(), f.displayName, f.relPath, text)
+                                val units = ResParser.parse(rf)
+                                val translatable = units.count { it.translatable }
+                                if (translatable == 0) return@withPermit null
+
+                                val done = units.count {
+                                    it.translatable && checkpoint.get(it.checkpointKey) != null
+                                }
+                                FileRow(f.displayName, translatable, done) to (rf to units)
+                            }
+                        }
+                    }.awaitAll().filterNotNull()
                 }
-            }.awaitAll().filterNotNull()
 
             if (!isActive) return@launch
 
-            ScanCache.store(uri.toString(), results.map { it.second })
+            ScanCache.store(uriKey, results.map { it.second })
 
             var totalUnits = 0
             var totalDone = 0

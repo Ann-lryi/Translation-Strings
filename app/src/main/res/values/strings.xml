@@ -60,6 +60,8 @@
     <string name="done_msg_null_fmt">Đã dịch xong %1$d chuỗi (lỗi: %2$d).\n\nLưu ý: máy dịch ML Kit đã trả về %3$d kết quả bất thường (chuỗi “null”) — app đã tự bỏ qua và giữ bản gốc nên không làm hỏng tệp. Nếu hầu hết chuỗi không được dịch, module dịch của Google Play Services trên máy bạn đang lỗi: hãy cập nhật Google Play Services trên Play Store rồi bấm “Tiếp tục” để dịch tiếp phần còn lại.</string>
     <string name="confirm_clear">Xóa toàn bộ tiến độ đã lưu? Mọi chuỗi đã dịch sẽ phải dịch lại.</string>
     <string name="confirm_stop">Dừng dịch bây giờ? Tiến độ hiện tại sẽ được lưu và có thể dịch tiếp sau.</string>
+    <string name="qa_log_fmt">QA: %1$d chuỗi cần soát (%2$d giữ bản gốc) — %3$s</string>
+    <string name="qa_rejected_note_fmt">\n\n⚠ Cổng QA giữ bản gốc cho %1$d chuỗi vi phạm bất biến (placeholder/thẻ/XML sai) — chi tiết trong tệp qa-report.tsv để soát và sửa tay.</string>
     <string name="yes">Đồng ý</string>
     <string name="cancel">Hủy</string>
 </resources>

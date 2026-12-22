@@ -51,11 +51,21 @@ object Exporter {
         }.getOrNull()
     }
 
+    /**
+     * Ghi 1 tep XML vao thu muc dirUri.
+     *
+     * v1.7.0 — sua loi xuat lap lai: truoc day moi lan xuat deu goi
+     * createDocument nen lan thu hai sinh tep trung ten dang "strings (1).xml"
+     * boi SAF tu dong doi ten. Nay: neu tep cung ten da ton tai trong thu muc
+     * thi mo lai va GHI DE (che do "wt" — cat tat ve 0 truoc khi ghi).
+     */
     fun writeTextFile(context: Context, dirUri: Uri, displayName: String, content: String): Uri {
         val cr = context.contentResolver
-        val doc = DocumentsContract.createDocument(cr, dirUri, "application/xml", displayName)
+        val existing = findChild(context, dirUri, displayName)
+        val doc = existing
+            ?: DocumentsContract.createDocument(cr, dirUri, "application/xml", displayName)
             ?: throw IllegalStateException("Khong tao duoc tep $displayName")
-        val out = cr.openOutputStream(doc)
+        val out = cr.openOutputStream(doc, if (existing != null) "wt" else "w")
             ?: throw IllegalStateException("Khong mo duoc tep $displayName de ghi")
         out.use {
             it.write(content.toByteArray(Charsets.UTF_8))
