@@ -10,16 +10,22 @@ package com.zai.apktranslator.core
  */
 object ResParser {
 
+    // Moi mau chap nhan the tu dong dong (<string name="x" />): khi do nhom
+    // than (group 2) la null va bo qua. Regex CU (<string\s([^>]*)>) nuot luon
+    // chuoi KE TIEP vao than (loi D5: tep that co the co the rong "<string
+    // name="empty" />" — cu coi moi thu sau no la than cua "empty").
     private val stringRegex =
-        Regex("<string\\s([^>]*)>(.*?)</string>", RegexOption.DOT_MATCHES_ALL)
+        Regex("<string(\\s[^>]*?)?(?:/>|>(.*?)</string>)", RegexOption.DOT_MATCHES_ALL)
     private val stringArrayRegex =
-        Regex("<string-array\\s([^>]*)>(.*?)</string-array>", RegexOption.DOT_MATCHES_ALL)
+        Regex("<string-array(\\s[^>]*?)?(?:/>|>(.*?)</string-array>)", RegexOption.DOT_MATCHES_ALL)
     private val pluralsRegex =
-        Regex("<plurals\\s([^>]*)>(.*?)</plurals>", RegexOption.DOT_MATCHES_ALL)
+        Regex("<plurals(\\s[^>]*?)?(?:/>|>(.*?)</plurals>)", RegexOption.DOT_MATCHES_ALL)
     private val itemRegex =
-        Regex("<item(?:\\s([^>]*))?>(.*?)</item>", RegexOption.DOT_MATCHES_ALL)
+        Regex("<item(\\s[^>]*?)?(?:/>|>(.*?)</item>)", RegexOption.DOT_MATCHES_ALL)
     private val attrRegex =
         Regex("([\\w:.-]+)\\s*=\\s*\"([^\"]*)\"")
+    private val commentRegex =
+        Regex("<!--.*?-->", RegexOption.DOT_MATCHES_ALL)
 
     private fun parseAttrs(text: String): Map<String, String> {
         val map = LinkedHashMap<String, String>()
@@ -32,15 +38,30 @@ object ResParser {
         return !v.equals("false", ignoreCase = true)
     }
 
+    /**
+     * Thay moi <!-- comment --> bang khoang trang CUNG DO DAI de regex khong
+     * nhan nham chuoi nam trong comment (loi D5: chuoi "old" trong comment
+     * truoc day bi dua vao dich), ma van giu nguyen vi tri (offset) trong raw.
+     */
+    private fun maskComments(raw: String): String {
+        if (!raw.contains("<!--")) return raw
+        val sb = StringBuilder(raw)
+        for (m in commentRegex.findAll(raw)) {
+            for (i in m.range) sb.setCharAt(i, ' ')
+        }
+        return sb.toString()
+    }
+
     fun parse(file: ResFile): List<TranslatableUnit> {
         val raw = file.rawText
+        val masked = maskComments(raw)
         val units = ArrayList<TranslatableUnit>()
 
         // ----- <string> -----
-        for (m in stringRegex.findAll(raw)) {
+        for (m in stringRegex.findAll(masked)) {
             val attrs = parseAttrs(m.groupValues[1])
             val name = attrs["name"] ?: continue
-            val g = m.groups[2] ?: continue
+            val g = m.groups[2] ?: continue   // the tu dong dong: khong co than
             units.add(
                 TranslatableUnit(
                     fileRelPath = file.relPath,
@@ -49,7 +70,9 @@ object ResParser {
                     qualifier = "",
                     bodyStart = g.range.first,
                     bodyEnd = g.range.last + 1,
-                    originalBody = g.value,
+                    // body lay tu RAW THAT (masked cung do dai nen offset khop):
+                    // comment nam trong than giu nguyen y nguyen
+                    originalBody = raw.substring(g.range.first, g.range.last + 1),
                     translatable = attrBoolean(attrs, "translatable", true),
                     formatted = attrs["formatted"]?.let { it != "false" }
                 )
@@ -57,7 +80,7 @@ object ResParser {
         }
 
         // ----- <string-array> ... <item> -----
-        for (a in stringArrayRegex.findAll(raw)) {
+        for (a in stringArrayRegex.findAll(masked)) {
             val arrAttrs = parseAttrs(a.groupValues[1])
             val arrName = arrAttrs["name"] ?: continue
             val bodyGroup = a.groups[2] ?: continue
@@ -74,7 +97,7 @@ object ResParser {
                         qualifier = "i$idx",
                         bodyStart = offset + g.range.first,
                         bodyEnd = offset + g.range.last + 1,
-                        originalBody = g.value,
+                        originalBody = raw.substring(offset + g.range.first, offset + g.range.last + 1),
                         translatable = attrBoolean(itemAttrs, "translatable", true) &&
                                 attrBoolean(arrAttrs, "translatable", true),
                         formatted = arrAttrs["formatted"]?.let { it != "false" }
@@ -85,7 +108,7 @@ object ResParser {
         }
 
         // ----- <plurals> ... <item quantity="..."> -----
-        for (p in pluralsRegex.findAll(raw)) {
+        for (p in pluralsRegex.findAll(masked)) {
             val plAttrs = parseAttrs(p.groupValues[1])
             val plName = plAttrs["name"] ?: continue
             val bodyGroup = p.groups[2] ?: continue
@@ -101,7 +124,7 @@ object ResParser {
                         qualifier = itemAttrs["quantity"] ?: "",
                         bodyStart = offset + g.range.first,
                         bodyEnd = offset + g.range.last + 1,
-                        originalBody = g.value,
+                        originalBody = raw.substring(offset + g.range.first, offset + g.range.last + 1),
                         translatable = attrBoolean(itemAttrs, "translatable", true) &&
                                 attrBoolean(plAttrs, "translatable", true),
                         formatted = plAttrs["formatted"]?.let { it != "false" }
