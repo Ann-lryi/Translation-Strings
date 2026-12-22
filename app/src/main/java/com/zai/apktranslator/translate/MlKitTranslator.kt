@@ -35,9 +35,11 @@ import java.util.concurrent.atomic.AtomicInteger
  *  - Thiet bi CO GMS thi van uu tien ML Kit nhu cu (chat luong cao hon).
  */
 class MlKitTranslator(
-    private val sourceLang: String,
+    // v1.6.0: override val de implement TextTranslator — engine chi phu thuoc
+    // giao dien, test duoc tren JVM voi FakeTranslator (Phase 0)
+    override val sourceLang: String,
     private val targetLang: String = TranslateLanguage.VIETNAMESE
-) : Closeable {
+) : TextTranslator {
 
     companion object {
         // ML Kit tren mot so thiet bi co module Google Play Services bi loi:
@@ -125,7 +127,7 @@ class MlKitTranslator(
      * Chuoi HAN: luon co ket qua tu bo tu dien ngoai tuyen (it nhat la
      * phan dich duoc) — khong bao gio de "dinh" Trung.
      */
-    suspend fun translate(text: String): String? = withContext(Dispatchers.IO) {
+    override suspend fun translate(text: String): String? = withContext(Dispatchers.IO) {
         if (text.isBlank()) return@withContext text
         segCache[text]?.let { return@withContext it }
 

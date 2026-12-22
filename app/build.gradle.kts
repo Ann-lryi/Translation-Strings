@@ -11,8 +11,8 @@ android {
         applicationId = "com.zai.apktranslator"
         minSdk = 24
         targetSdk = 34
-        versionCode = 7
-        versionName = "1.5.0"
+        versionCode = 8
+        versionName = "1.6.0"
     }
 
     buildTypes {
@@ -47,4 +47,9 @@ dependencies {
 
     // ML Kit On-Device Translation: AI dich offline, mien phi, khong can API key
     implementation("com.google.mlkit:translate:17.0.3")
+
+    // v1.6.0: unit test chay tren JVM (khong can thiet bi/emulator) — logic
+    // dich/escape aapt/cong QA duoc khoa bang 52 test trong CI
+    testImplementation("junit:junit:4.13.2")
+    testImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-core:1.8.1")
 }
