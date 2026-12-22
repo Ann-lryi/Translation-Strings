@@ -108,14 +108,15 @@ class Phase1RegressionTest {
         val table = mapOf("Bold" to "Đậm", "text" to "văn bản")
         val (out, sent) = tr("<![CDATA[<b>Bold</b> text]]>", table)
         assertEquals("<![CDATA[<b>Đậm</b> văn bản]]>", out)
-        // "]]" khong duoc gui bo dich
+        // "]]>" khong duoc gui bo dich
         assertTrue(sent.none { it.contains("]]>" ) })
     }
 
-    // D7: '%' don chi nhan doi khi chuoi THUC SU la chuoi dinh dang
+    // D7: '%' don chi nhan doi khi chuoi THUC SU la chuoi dinh dang.
+    // Nguon bat dau bang chu hoa de khong phu thuoc D8 (viet hoa dau cau).
     @Test
     fun d7_percent_mirrors_source_usage() {
-        val (plain, _) = tr("50% off today", mapOf("50% off today" to "Giảm 50% hôm nay"))
+        val (plain, _) = tr("Save 50% today", mapOf("Save 50% today" to "Giảm 50% hôm nay"))
         assertEquals("Giảm 50% hôm nay", plain)
 
         val (fmt, _) = tr("Save 50%% now", mapOf("Save 50" to "Tiết kiệm 50"))
