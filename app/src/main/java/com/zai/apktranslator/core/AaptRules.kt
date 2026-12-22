@@ -187,7 +187,7 @@ object AaptSanitizer {
                     // escape. Entity hop le da nam trong token nen khong den day.
                     sb.append("&amp;"); i++
                 }
-                xmlEscape && c == ']' && seg.startsWith("]]>" i) -> { sb.append("]]&gt;"); i += 3 }
+                xmlEscape && c == ']' && seg.startsWith("]]>"; i) -> { sb.append("]]&gt;"); i += 3 }
                 c == '%' && escapePercent && i + 1 < seg.length && seg[i + 1] == '%' -> {
                     // Cap %% co san: giu nguyen, khong nhan doi
                     sb.append("%%")
