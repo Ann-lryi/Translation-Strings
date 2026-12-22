@@ -78,18 +78,11 @@ object Exporter {
     /**
      * Thay the than cac don vi da dich vao raw text goc (duyet tu cuoi ve dau
      * de cac vi tri khong bi doi lech).
+     *
+     * v1.6.0: uy quyen cho ResSplicer (thuan Kotlin) de test duoc vong
+     * "doc -> ghep lai = tep goc" tren JVM khong can Android.
      */
     fun splice(raw: String, units: List<TranslatableUnit>, translations: Map<String, String>): String {
-        val repl = ArrayList<Triple<Int, Int, String>>()
-        for (u in units) {
-            val v = translations[u.checkpointKey] ?: continue
-            if (u.bodyStart < 0 || u.bodyEnd > raw.length || u.bodyStart > u.bodyEnd) continue
-            repl.add(Triple(u.bodyStart, u.bodyEnd, v))
-        }
-        if (repl.isEmpty()) return raw
-        repl.sortByDescending { it.first }
-        val sb = StringBuilder(raw)
-        for (r in repl) sb.replace(r.first, r.second, r.third)
-        return sb.toString()
+        return ResSplicer.splice(raw, units, translations)
     }
 }

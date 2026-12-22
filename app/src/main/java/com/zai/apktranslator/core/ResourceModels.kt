@@ -42,7 +42,21 @@ data class TranslatableUnit(
     /**
      * Khoa luu tien do. Co kem hash cua noi dung goc nen neu tep goc thay doi
      * thi chuoi do se duoc dich lai tu dong.
+     *
+     * v1.6.0 — sua loi D17: khoa co kem PHIEN BAN PIPELINE. Nang so nay moi
+     * khi logic dich thay doi cho ra ket qua khac, de ban dich do pipeline
+     * cu tao ra khong con duoc dung lai nhu "da dich". Ket qua can biet:
+     * lan chay DAU TIEN sau nang cap se dich lai TU DAU (tep progress.jsonl
+     * cu khong bi xoa — co the xoa bang nut "Xoa tien do").
      */
     val checkpointKey: String
-        get() = "$fileRelPath#$name#$qualifier#${originalBody.hashCode()}"
+        get() = "$fileRelPath#$name#$qualifier#${originalBody.hashCode()}#p$PIPELINE_VERSION"
+
+    companion object {
+        /**
+         * v2 (v1.6.0): sua D1-D15 + che do mat na + cong QA — ket qua pipeline
+         * v1 (v1.5.0 tro ve truoc) khong duoc tai su dung.
+         */
+        const val PIPELINE_VERSION = 2
+    }
 }
