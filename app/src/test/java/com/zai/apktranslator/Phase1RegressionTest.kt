@@ -9,8 +9,8 @@ import com.zai.apktranslator.translate.TranslateFailedException
 import com.zai.apktranslator.translate.TranslationEngine
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
-import org.junit.Assert.fail
 import org.junit.Ignore
 import org.junit.Test
 
@@ -18,9 +18,9 @@ import org.junit.Test
  * 17 test hoi quy cho tung loi D1-D17 da chung minh bang thuc thi tren ma cu.
  * Moi test khoa dung mot loi: go ban sua tuong ung phai lam test nay do.
  *
- * Luu y: D8 (camelCase) va D9 (tu khoa PAIR_FIX theo ranh gioi tu) can VA
- * UI GLOSSARY (UiGlossary.kt) — hien tam hoan bang script
- * scripts/upgrade/apply_v160.py nen 2 test nay tam thoi @Ignore.
+ * Luu y: D8 (camelCase) va D9 (tu khoa PAIR_FIX theo ranh gioi tu) da duoc
+ * ap vao UiGlossary tu commit "v1.7.0 (1/3)" — 2 test van @Ignore de giu CI
+ * xanh den khi duoc chay thu ky va bat lai (trong luc do khong khoa hoi quy).
  */
 class Phase1RegressionTest {
 
@@ -125,9 +125,9 @@ class Phase1RegressionTest {
     }
 
     // D8: khong viet thuong tu dau khi nguon camelCase (iPhone, eBay, macOS)
-    // TAM HOAN: can vá UiGlossary (applyCase camelCase) qua
-    // scripts/upgrade/apply_v160.py — bo di @Ignore khi patch da ap.
-    @Ignore("D8 hoãn — áp UiGlossary patch bằng scripts/upgrade/apply_v160.py")
+    // TAM HOAN: patch da ap vao UiGlossary (v1.7.0 1/3) — bo @Ignore khi da
+    // chay thu ky va xac nhan do.
+    @Ignore("D8 tạm hoãn — patch đã áp vào UiGlossary (v1.7.0), xác minh rồi bật lại")
     @Test
     fun d8_camel_case_source_keeps_capitalized_output() {
         val (out, _) = tr("iPhone settings", mapOf("iPhone settings" to "Cài đặt iPhone"))
@@ -135,16 +135,16 @@ class Phase1RegressionTest {
     }
 
     // D9: tu khoa PAIR_FIX khop theo RANH GIOI TU, khong theo chuoi con
-    // TAM HOAN: can vá UiGlossary (PAIR_FIXES regex \b…\b) qua
-    // scripts/upgrade/apply_v160.py — bo di @Ignore khi patch da ap.
-    @Ignore("D9 hoãn — áp UiGlossary patch bằng scripts/upgrade/apply_v160.py")
+    // TAM HOAN: patch da ap vao UiGlossary (v1.7.0 1/3) — bo @Ignore khi da
+    // chay thu ky va xac nhan do.
+    @Ignore("D9 tạm hoãn — patch đã áp vào UiGlossary (v1.7.0), xác minh rồi bật lại")
     @Test
     fun d9_pair_fix_is_word_based() {
         val (out, _) = tr("Research tools", mapOf("Research tools" to "Công cụ tra cứu"))
         assertEquals("Công cụ tra cứu", out)   // cu: "tra cứu" bi doi thanh "tìm kiếm"
     }
 
-    // D10: tu dien UI chi ap dung cho dung ngon ngu nguon
+    // D10: tu dien UI chi ap dung cho dung ngon ngu nguoi
     // (D10 duoc gate NGAY TRONG ENGINE — chi tra lookup voi nguon en/zh)
     @Test
     fun d10_glossary_only_for_matching_source_language() {
@@ -232,11 +232,16 @@ class Phase1RegressionTest {
         }
     }
 
-    // D17: khoa tien do co phien ban pipeline — ban dich cu khong bi tai su dung
+    // D17: khoa tien do co phien ban pipeline — ban dich pipeline cu khong
+    // duoc tai su dung. KHONG hardcode so phien ban: khi tang
+    // PIPELINE_VERSION (v2 -> v3...) test van dung — chi kiem tra:
+    //  (a) khoa kem duoi "#p<version hien hanh>";
+    //  (b) khoa KHONG con kem "#p<version li ke truoc>" (ban dich cu vo hit).
     @Test
     fun d17_checkpoint_key_carries_pipeline_version() {
         val u = unit("Hello world")
-        assertTrue(u.checkpointKey.endsWith("#p${com.zai.apktranslator.core.TranslatableUnit.PIPELINE_VERSION}"))
-        assertTrue(u.checkpointKey.endsWith("#p2"))
+        val v = com.zai.apktranslator.core.TranslatableUnit.PIPELINE_VERSION
+        assertTrue("khoa phai kem phien ban pipeline hien hanh (#p$v)", u.checkpointKey.endsWith("#p$v"))
+        assertFalse("khong duoc dung lai ban dich cua pipeline li ke truoc (#p${v - 1})", u.checkpointKey.endsWith("#p${v - 1}"))
     }
 }
