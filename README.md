@@ -6,6 +6,7 @@
 - **Dịch offline** — chỉ cần mạng **một lần duy nhất** để tải mô hình (~30MB/ngôn ngữ), sau đó dịch không cần mạng, nhanh và ổn định.
 - **An toàn aapt** — ứng dụng chỉ thay phần văn bản cần dịch, mọi ký tự kỹ thuật được giữ nguyên tuyệt đối, đảm bảo **đóng gói APK không lỗi**.
 - **Cổng QA tự động (mới v1.6.0)** — hơn 25 bất biến kỹ thuật được kiểm tra trên từng bản dịch trước khi xuất; bản dịch vi phạm bất biến bị giữ nguyên bản gốc thay vì phá tệp.
+- **An toàn đóng gói (mới v1.8.0)** — tự nhận diện quy ước escape của từng tệp (aapt/apktool hay xuất thô NP Manager) để bản dịch đúng quy ước, cộng **cổng OutputGuard** chặn mọi chuỗi phá tệp ngay lúc xuất: chuỗi lỗi tự về bản gốc, tệp không bao giờ hỏng khi đóng gói lại.
 - **Dịch nguyên cả câu bằng mặt nạ (mới v1.6.0)** — placeholder/thẻ/entity bị đậy bằng mặt nạ có số thứ tự, máy dịch nhìn thấy nguyên câu hoàn chỉnh nên dịch đúng ngữ cảnh ("Page %d of %d" không còn bị cắt thành từng mảnh).
 
 ---
@@ -20,6 +21,7 @@ Quy trình bên trong ứng dụng là chính quy trình đã kiểm chứng tr�
 | Placeholder `%1$s`, `%2$d`, `%s`, `%d`... | Đậy bằng mặt nạ `{0}`/`[#1]`, dịch nguyên câu rồi khôi phục đúng vị trí — sai placeholder thì tự kiểm tra và từ chối |
 | Nhiều placeholder không có số (`%s ... %d`) | Tự chuyển sang dạng định vị `%1$s ... %2$d` (aapt bắt buộc) trên toàn bộ chuỗi |
 | Dấu nháy đơn/kép `'` `"` | Tự escape thành `\'`, `\"` (giữ các ký tự đã escape sẵn; chuỗi bọc nháy giữ nguyên nháy bọc) |
+| Quy ước escape của tệp (mới v1.8.0) | Tự nhận diện: tệp dùng escape kiểu aapt/apktool thì escape `\'`, `\"`; tệp xuất thô từ arsc (NP Manager) thì **giữ dấu nháy raw** — không thêm 1 backslash nào vào bản dịch |
 | Ký tự `%` đơn lẻ (vd: `50% off`) | Chỉ nhân đôi thành `%%` khi chuỗi **thực sự** là chuỗi định dạng — không làm "50% off" hiện thành "50%% off" |
 | Tag `<xliff:g>`, `<b>`, entity `&amp;`, CDATA | Giữ nguyên tuyệt đối; nội dung trong CDATA không bị escape `&`/`<` |
 | Escape `\n`, `\t`, `\\`, `\uXXXX` | Giữ nguyên; gạch chéo lạ được nhân đôi an toàn |
@@ -29,29 +31,35 @@ Quy trình bên trong ứng dụng là chính quy trình đã kiểm chứng tr�
 
 Ngoài ra, tiến độ được **lưu tự động với hash của chuỗi gốc**: tệp gốc thay đổi thì chuỗi đó tự được dịch lại, không sợ dịch "lệch" dữ liệu cũ. Kèm thêm **phiên bản pipeline** trong khóa tiến độ: khi thuật toán dịch thay đổi lớn (v1.6.0 → v3), kết quả của pipeline cũ không bị tái sử dụng nhầm.
 
-## 2. Pipeline dịch một chuỗi (kiến trúc v1.7.0)
+## 2. Pipeline dịch một chuỗi (kiến trúc v1.8.0)
 
 ```
 <body>
- 1. PlaceholderProtector  — tách token: placeholder, xliff/thẻ, entity, CDATA,
-                            \uXXXX, @string/, URL, email, emoji  (giữ nguyên 100%)
+ 1. PlaceholderProtector  — tách token: placeholder, xliff/thẻ, entity (cả chuỗi
+                            kép &amp;amp;), CDATA, \uXXXX, @string/, URL, email,
+                            {tu_khoa}, xuống dòng RAW, emoji  (giữ nguyên 100%)
  2. QuoteWrapper          — chuỗi bọc "...": dịch phần trong, giữ nháy bọc
  3. Thứ tự ưu tiên tra cứu:
       từ điển người dùng (user_glossary.tsv)
     → Phrasebook nguyên khối (chỉ nguồn Trung)
     → UiGlossary 808 nhãn (chỉ nguồn Anh) + 280 nhãn Trung→Việt
+    → Router Trung (mới v1.8.0): đoạn chữ Hán khi nguồn là ngôn ngữ khác
+      → bộ dịch Trung→Việt riêng (T2S → từ điển → dịch → guard còn Hán)
     → ZhDictionary 1303 mục offline (chỉ nguồn Trung, khi ML Kit không được)
-    → ML Kit On-Device (nguyên câu bằng mặt nạ, hỏng thì rơi về cắt đoạn)
+    → ML Kit On-Device (nguyên câu bằng mặt nạ, hỏng thì rơi về cắt đoạn;
+      chuỗi >1500 ký tự được chia theo câu)
  4. VietnamesePolisher + UiGlossary.polish — làm mềm 2 lớp (thuật ngữ,
                             từ lặp, viết hoa, dấu câu, "xoá"→"xóa"...)
- 5. AaptSanitizer + Spacing — escape aapt, thêm khoảng trắng quanh token
-                            với nguồn không dấu cách (Trung/Nhật/Thái...)
- 6. QaChecks (cổng QA)    — hơn 25 bất biến; vi phạm ERROR → không xuất,
+ 5. AaptSanitizer + Spacing — escape ĐÚNG QUY ƯỚC TỆP (aapt: \', \"; plain:
+                            giữ raw), thêm khoảng trắng quanh token với nguồn
+                            không dấu cách (Trung/Nhật/Thái...)
+ 6. QaChecks + OutputGuard — hơn 25 bất biến; vi phạm ERROR → không xuất,
                             giữ bản gốc để tệp vẫn build được; WARN → ghi
-                            vào qa-report.tsv để người dùng soát
+                            vào qa-report.tsv để người dùng soát; lúc xuất
+                            OutputGuard chặn nốt chuỗi phá tệp
 ```
 
-Máy dịch được tách khỏi engine qua giao diện `TextTranslator` — toàn bộ logic trên **chạy được unit test trên JVM** (52 test) với bộ dịch giả lập; backend nào (ML Kit, LLM, mô hình cục bộ) cũng đi qua cùng lớp mặt nạ và cùng cổng QA.
+Máy dịch được tách khỏi engine qua giao diện `TextTranslator` — toàn bộ logic trên **chạy được unit test trên JVM** (61 test) với bộ dịch giả lập; backend nào (ML Kit, LLM, mô hình cục bộ) cũng đi qua cùng lớp mặt nạ và cùng cổng QA.
 
 ## 3. Build APK — 2 cách
 
@@ -66,7 +74,7 @@ Repo này đã kèm sẵn workflow `.github/workflows/build-apk.yml`:
    - Tab **Actions** → lần chạy vừa xong → mục **Artifacts** → `ApkTranslator-debug-apk`.
 4. Copy APK vào điện thoại, cài đặt như bình thường.
 
-Trình tự trong CI (v1.7.1): **QA dữ liệu Python → 52 unit test JVM → mới đóng gói APK**. Test hỏng thì không build APK, không phát hành APK lỗi.
+Trình tự trong CI (v1.8.0): **QA dữ liệu Python → 61 unit test JVM → mới đóng gói APK**. Test hỏng thì không build APK, không phát hành APK lỗi.
 
 ### Cách B: Dùng Android Studio
 
@@ -88,6 +96,7 @@ Trình tự trong CI (v1.7.1): **QA dữ liệu Python → 52 unit test JVM → 
 4. Chọn **ngôn ngữ nguồn** (thường là Tiếng Anh; tài nguyên decompile từ app Trung Quốc thì chọn Tiếng Trung).
 5. Bấm **"Bắt đầu dịch"**:
    - Lần đầu: app tải mô hình nguồn + mô hình tiếng Việt (~60MB, cần mạng, chỉ 1 lần). Thiết bị thiếu Google Play Services cũng không sao — máy dịch lỗi thì tự rơi về **từ điển offline 1303 mục** cho tiếng Trung.
+   - Tệp có chữ Hán thì app tự tải thêm mô hình Trung để dịch các chuỗi Trung còn sót.
    - Sau đó dịch offline, hiển thị tiến độ theo phút, tốc độ, thời gian còn lại.
    - Có thể **Tạm dừng** / **Dừng lại** bất cứ lúc nào — tiến độ tự lưu.
    - Thoát app, tắt máy... lần sau mở lại bấm **"Tiếp tục"** là dịch tiếp phần còn lại.
@@ -125,6 +134,7 @@ máy chủ<TAB>server
 
 ## 6. Tính năng theo từng bản
 
+- **v1.8.0 — sửa lỗi "đóng gói lại báo SAVE_TARGET_MISSING" (chẩn đoán từ tệp thật 9.306 chuỗi `string_origin.xml`/`string_dich.xml`)**: **D18** — tệp xuất thô từ arsc (NP Manager) bị app thêm 335 escape `\'`/`\"` lệch quy ước → giờ tự nhận diện quy ước tệp (PLAIN giữ dấu nháy raw, AAPT escape đúng chuẩn), không nhân đôi `%`; **D19** — chuỗi entity kép `&amp;amp;` bị tách và chèn khoảng trắng thành `&amp; amp;` → giữ nguyên khối; **D20** — 61/70 xuống dòng RAW bị máy dịch nuốt → xuống dòng là token giữ nguyên + ranh giới dòng trong chế độ mặt nạ; **D21** — placeholder `{searchTerms}`/`{google:baseURL}` bị dịch thành `{sefttersms}`/`{Google: basurl}` → token giữ nguyên; **D22** — 92 chuỗi tiếng Trung còn sót khi nguồn chọn "en" → router Trung→Việt bằng bộ dịch zh riêng (Phồn→Giản → từ điển → dịch, còn Hán thì rơi về 1.303 mục offline); **D23** — 12 chuỗi dài 395–2.249 ký tự bị giữ tiếng Anh do timeout → chia theo câu, timeout thích ứng; emoji mất (📅📊📰🧠) bị chặn bằng `EMOJI_MISMATCH`; **cổng OutputGuard** lúc xuất: chuỗi hỏng tự về bản gốc, tệp lệch cấu trúc tự hoàn nguyên — tệp xuất không thể phá khâu đóng gói; 9 test `RepackSafetyTest` khóa toàn bộ; khóa tiến độ lên pipeline v4 (bản dịch pipeline cũ không tái sử dụng).
 - **v1.7.1 — hoàn thiện tài liệu & công cụ**: README cập nhật đúng kiến trúc v1.7.0 (mặt nạ nguyên câu, cổng QA, từ điển người dùng, số liệu chính xác); hướng dẫn đầy đủ `user_glossary.tsv`; 2 script Python tự định vị gốc repo (không còn path cứng); CI chạy QA Python trước khi test/đóng gói; lưu lựa chọn ngôn ngữ nguồn theo **mã** thay vì vị trí trong danh sách.
 - **v1.7.0 — nối engine mới vào ứng dụng**: mặt nạ nguyên câu dùng chung giữa 4 worker (cầu đao tự tắt khi tỉ lệ thất bại quá 30% sau 40 mẫu); nạp `user_glossary.tsv` từ thư mục người dùng chọn; xuất `qa-report.tsv` (cột: trạng thái, tệp, tên, mã lỗi, nguồn, bản dịch — mở bằng Excel/Sheets); chuỗi vi phạm bất biến QA không được xuất (giữ bản gốc, tệp luôn build được); ScanCache được tái dùng khi quay về màn hình chính (không parse lại XML); xuất ghi đè tệp cùng tên; hủy coroutine nền khi đóng màn hình; CI chạy 52 test JVM trước khi đóng gói; khóa tiến độ có phiên bản pipeline v3.
 - **v1.6.0 — cải tiến AI lớn (sửa 15/17 lỗi D1–D17 + dịch nguyên câu bằng mặt nạ + cổng QA + 52 test)**: camelCase giữ hoa (iPhone); PAIR_FIX theo ranh giới từ; từ điển UI phân theo ngôn ngữ nguồn; chuỗi IN HOA Latin mới được giữ nguyên (chữ Hán/Thái/Hindi luôn được dịch — sửa lỗi "toàn tiếng Trung" còn sót); `%` chỉ nhân đôi khi thật sự là chuỗi định dạng; CDATA không bị escape `&`/`<`; email không bị cắt đôi; tag tự đóng không nuốt chuỗi kế tiếp; comment XML được che; chuỗi bọc nháy giữ nguyên nháy bọc; `&` thoát được escape; positionify tính trên toàn chuỗi; phát hiện tiếng Việt chỉ dựa chữ riêng Việt (không nhầm Pháp/Bồ Đào Nha); khóa tiến độ có PIPELINE_VERSION; cổng QA 26 kiểm tra bất biến nằm trong engine.
@@ -146,7 +156,7 @@ máy chủ<TAB>server
 
 ## 8. Kiểm thử & QA
 
-- **52 unit test JVM** (không cần thiết bị/emulator) khóa toàn bộ logic: bất biến aapt (Phase1RegressionTest cho D1–D17), pipeline mặt nạ (MaskedPipelineTest, MaskLabTest), kho corpus bất biến (InvariantCorpusTest), cổng QA (QaChecksTest, QaGateTest), vòng đọc→dịch→ghép = tệp gốc (EndToEndTest), script (ScriptsTest). CI chạy test trước khi đóng gói — test hỏng thì không phát hành APK.
+- **61 unit test JVM** (không cần thiết bị/emulator) khóa toàn bộ logic: bất biến aapt (Phase1RegressionTest cho D1–D17), pipeline mặt nạ (MaskedPipelineTest, MaskLabTest), kho corpus bất biến (InvariantCorpusTest), cổng QA (QaChecksTest, QaGateTest), vòng đọc→dịch→ghép = tệp gốc (EndToEndTest), script (ScriptsTest), **an toàn đóng gói (RepackSafetyTest cho D18–D23 + OutputGuard)**. CI chạy test trước khi đóng gói — test hỏng thì không phát hành APK.
 - **QA Python** (chạy trong CI và chạy tay được ngay trên repo):
   - `scripts/test_quality_v2.py` — mô phỏng pipeline ngôn ngữ (từ điển, sổ câu, làm mềm, tổng hợp) — 45 khẳng định;
   - `scripts/qa_v140_cjk.py` — mô phỏng logic chống "dính" tiếng Trung trên 126 chuỗi Trung thực tế — 13 nhóm kiểm tra (A–E).
@@ -164,21 +174,24 @@ python3 scripts/qa_v140_cjk.py
 app/src/main/java/com/zai/apktranslator/
 ├── MainActivity.kt              # Chọn thư mục, quét tệp song song (4 luồng), chọn ngôn ngữ nguồn, lưu ScanCache
 ├── TranslationActivity.kt       # Dịch (4 worker song song + tick 200ms + watchdog 90s), pause/resume,
-│                                #   nạp user_glossary.tsv, xuất qa-report.tsv, xuất values-vi
+│                                #   router Trung (zh probe + worker zh), nạp user_glossary.tsv,
+│                                #   xuất qa-report.tsv, xuất values-vi + báo cổng OutputGuard
 ├── core/
-│   ├── ResourceModels.kt        # Mô hình dữ liệu (ResFile, TranslatableUnit) + PIPELINE_VERSION
+│   ├── ResourceModels.kt        # Mô hình dữ liệu (ResFile, TranslatableUnit, EscapeMode) + PIPELINE_VERSION
 │   ├── ScanCache.kt             # Cache kết quả quét/parse giữa 2 màn hình — không quét 2 lần
-│   ├── ResParser.kt             # Parser raw-text: tìm <string>/<item>/<plurals> + vị trí body, che comment
-│   ├── AaptRules.kt             # PlaceholderProtector (tách token) + AaptSanitizer (escape aapt, positionify)
-│   │                            #   + QuoteWrapper (chuỗi bọc nháy) — sửa lỗi D1–D15
+│   ├── ResParser.kt             # Parser raw-text: tìm <string>/<item>/<plurals> + vị trí body, che comment,
+│   │                            #   tự nhận diện quy ước escape của tệp (PLAIN/AAPT)
+│   ├── AaptRules.kt             # PlaceholderProtector (tách token: entity kép, newline RAW, {tu_khoa}...)
+│   │                            #   + AaptSanitizer (escape đúng quy ước, positionify) + QuoteWrapper
 │   ├── Scripts.kt               # Phân loại chữ viết theo dải Unicode (Hán, Kana, Thái...)
 │   ├── ResScanner.kt            # Quét XML qua SAF
-│   ├── ResSplicer.kt            # Ghép bản dịch vào raw text (thuần Kotlin, test JVM được)
+│   ├── ResSplicer.kt            # Ghép bản dịch vào raw text qua cổng OutputGuard (thuần Kotlin)
+│   ├── OutputGuard.kt           # (mới v1.8.0) Cổng an toàn đóng gói: chuỗi hỏng → bản gốc, tệp lệch cấu trúc → hoàn nguyên
 │   └── Exporter.kt              # Tạo values-vi/, ghi tệp (ghi đè cùng tên), fallback bộ nhớ app
 ├── translate/
 │   ├── TextTranslator.kt        # Giao diện bộ dịch — engine test JVM được, thay backend không sửa engine
-│   ├── MlKitTranslator.kt       # AI dịch offline ML Kit (12s timeout + retry + echo-guard + suy giảm thích ứng GMS)
-│   ├── TranslationEngine.kt     # Pipeline 1 chuỗi: mặt nạ nguyên câu → từ điển → dịch → làm mềm → escape → cổng QA
+│   ├── MlKitTranslator.kt       # AI dịch offline ML Kit (timeout thích ứng + chia câu >1500 ký tự + echo-guard + suy giảm thích ứng GMS)
+│   ├── TranslationEngine.kt     # Pipeline 1 chuỗi: mặt nạ nguyên câu → từ điển → router Trung → dịch → làm mềm → escape đúng quy ước → cổng QA
 │   ├── MaskCodec.kt             # MaskStyle/MaskHealth/MaskedLines — dịch nguyên câu bằng mặt nạ {0}/[#1] + MaskLab đo thực nghiệm
 │   ├── Cjk.kt                   # Nhận diện chữ CJK + bảng Phồn→Giản 3.751 ký tự (sinh từ OpenCC)
 │   ├── UiGlossary.kt            # Từ điển UI chuẩn 808 nhãn (Anh) + 280 nhãn Trung→Việt + bộ tự nhiên hóa
@@ -190,7 +203,7 @@ app/src/main/java/com/zai/apktranslator/
 │   ├── VietnamesePolisher.kt    # Lớp tự nhiên hóa chuyên sâu tiếng Việt (thuật ngữ theo từ khóa gốc, từ lặp, viết hoa)
 │   └── Spacing.kt               # Thêm khoảng trắng quanh token cho nguồn không dấu cách (Trung/Nhật/Thái...)
 ├── qa/
-│   ├── QaChecks.kt              # Cổng QA: 26 kiểm tra bất biến (ERROR chặn xuất, WARN ghi báo cáo)
+│   ├── QaChecks.kt              # Cổng QA: kiểm tra bất biến (ERROR chặn xuất, WARN ghi báo cáo; + EMOJI_MISMATCH, NEWLINE_MISMATCH)
 │   ├── QaReport.kt              # Thu kết quả đa luồng + xuất qa-report.tsv
 │   └── QaSink.kt                # Giao diện nhận kết quả QA
 ├── store/
@@ -199,13 +212,17 @@ app/src/main/java/com/zai/apktranslator/
     ├── FileAdapter.kt           # RecyclerView danh sách tệp (DiffUtil)
     └── LogAdapter.kt            # RecyclerView bản dịch trực tiếp (DiffUtil)
 
+app/src/test/java/com/zai/apktranslator/
+├── RepackSafetyTest.kt          # (mới v1.8.0) 9 test an toàn đóng gói (D18–D23 + OutputGuard)
+├── Phase1RegressionTest.kt ...  # 61 test JVM tổng cộng (khóa toàn bộ pipeline)
+
 scripts/
 ├── gen_t2s.py                   # Sinh bảng Phồn→Giản từ OpenCC → Cjk.kt (không viết tay)
 ├── test_quality_v2.py           # QA mô phỏng pipeline ngôn ngữ (45 khẳng định)
 ├── qa_v140_cjk.py               # QA v1.4.0: logic chống "dính" tiếng Trung trên 126 chuỗi thực tế
 └── upgrade/apply_v160.py        # Script áp các vá v1.6.0 còn hoãn (đã áp xong, giữ lại để tham khảo)
 
-.github/workflows/build-apk.yml  # CI: QA Python → 52 test JVM → assembleDebug → Release
+.github/workflows/build-apk.yml  # CI: QA Python → 61 test JVM → assembleDebug → Release
 ```
 
 ## 10. Giấy phép & ghi chú
