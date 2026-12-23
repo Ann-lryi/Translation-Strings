@@ -21,6 +21,13 @@ import org.xml.sax.InputSource
  *
  * Chi dung thu vien co san: DOM (javax.xml.parsers) kiem tra XML hop le,
  * java.text.Normalizer kiem tra NFC — khong them phu thuoc moi.
+ *
+ * v1.8.0:
+ *  - [plainMode]: tep quy uoc PLAIN (xuat tho NP Manager/arsc) — dau nhay
+ *    RAW la quy uoc cua tep, bo qua kiem tra apostrophe/quote (D18).
+ *  - EMOJI_MISMATCH (ERROR): may dich thuong lam mat emoji — file that mat
+ *    cac emoji 📅📊📰🧠 trong ban dich. Nay bi chan: giu ban goc.
+ *  - NEWLINE_MISMATCH (WARN): so xuong dong RAW giua nguon va dich.
  */
 object QaChecks {
 
@@ -35,9 +42,12 @@ object QaChecks {
     private val DIGITS = Regex("\\d+")
     private val SPACE_BEFORE_PUNCT = Regex("\\s+([,.!?;:…])")
 
+    // v1.8.0: emoji (cap surrogate + khoi ky hieu chung) phai con nguyen
+    private val EMOJI = Regex("[\uD83C-\uDBFF][\uDC00-\uDFFF]|[\u2600-\u27BF\u2B00-\u2BFF]")
+
     // Tu (>= 2 chu cai) lap lai tu 4 lan tro len lien tiep — dau hieu "may moc"
     private val REPEAT =
-        Regex("(\\b\\p{L}{2,}\\b)(?:[\\s\\u00A0]+\\1\\b){3,}", RegexOption.IGNORE_CASE)
+        Regex("(\\b\\p{L}{2,}\\b)(?:[\\s\u00A0]+\\1\\b){3,}", RegexOption.IGNORE_CASE)
 
     // Entity do nguoi dung dinh nghia (&app_name;...) — DOM JDK khong biet nen
     // thay bang "_e_" truoc khi parse chi de kiem tra cu phap.
@@ -138,7 +148,8 @@ object QaChecks {
         source: String,
         target: String,
         sourceLang: String = "en",
-        formatted: Boolean? = null
+        formatted: Boolean? = null,
+        plainMode: Boolean = false
     ): List<Issue> {
         val out = ArrayList<Issue>()
         fun err(code: String, msg: String) { out.add(Issue(Severity.ERROR, code, msg)) }
@@ -192,8 +203,19 @@ object QaChecks {
         if (multiset(EMAIL, source) != multiset(EMAIL, target)) err("EMAIL_MISMATCH", "Email nguồn ≠ đích")
         if (multiset(REF, source) != multiset(REF, target)) err("REF_MISMATCH", "Tham chiếu @... nguồn ≠ đích")
 
-        // ---- 3. Dau nhay chua escape -------------------------------------------------
-        if (QuoteWrapper.split(target) == null) {
+        // ---- 2b. Emoji phai con nguyen (v1.8.0) -------------------------------------
+        if (multiset(EMOJI, source) != multiset(EMOJI, target)) {
+            err("EMOJI_MISMATCH", "Emoji nguồn ≠ đích (máy dịch làm mất emoji)")
+        }
+
+        // ---- 2c. Xuong dong RAW (v1.8.0) ---------------------------------------------
+        if (source.count { it == '\n' } != target.count { it == '\n' }) {
+            warn("NEWLINE_MISMATCH", "Số xuống dòng nguồn ≠ đích")
+        }
+
+        // ---- 3. Dau nhay chua escape (chi che do AAPT — D18: che do PLAIN
+        //         giu dau nhay RAW la DUNG quy uoc cua tep) -------------------------
+        if (!plainMode && QuoteWrapper.split(target) == null) {
             if (hasUnescaped(target, '\'')) err("APOSTROPHE_UNESCAPED", "Dấu ' chưa escape (aapt báo lỗi)")
             if (!hasUnescaped(source, '"') && hasUnescaped(target, '"')) {
                 err("QUOTE_UNESCAPED", "Dấu \" chưa escape (aapt xóa dấu nháy khỏi văn bản)")

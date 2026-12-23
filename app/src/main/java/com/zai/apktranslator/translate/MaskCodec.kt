@@ -75,10 +75,16 @@ class MaskTok(val text: String, val restore: String)
  * Khong hop le -> tra null de tang goi xu ly bang cach khac (kieu khac /
  * cat doan). Moi loi mat na deu duoc phat hien bang bat bien — khong the
  * xuat ban dich hong placeholder ma khong bi chan.
+ *
+ * v1.8.0:
+ *  - xuong dong RAW (0x0A) cung la ranh gioi dong (token moi cua D20);
+ *  - [plainMode] de san che do PLAIN xuong AaptSanitizer (D18).
  */
 object MaskedLines {
 
-    fun isBoundary(token: String): Boolean = token == "\\n" || token == "\\t" || token == "\\r"
+    fun isBoundary(token: String): Boolean =
+        token == "\\n" || token == "\\t" || token == "\\r" ||
+            token == "\n" || token == "\r\n"
 
     private class Line(val segs: List<String>, val toks: List<MaskTok>)
 
@@ -88,6 +94,7 @@ object MaskedLines {
         escapePercent: Boolean,
         glossary: UserGlossary?,
         resName: String,
+        plainMode: Boolean = false,
         translateCore: suspend (String) -> String
     ): String? {
         val (segs, toks) = expand(pb, glossary, resName)
@@ -111,7 +118,7 @@ object MaskedLines {
 
         val sb = StringBuilder(pb.leadWs)
         for ((k, line) in lines.withIndex()) {
-            sb.append(translateLine(line, style, escapePercent, translateCore) ?: return null)
+            sb.append(translateLine(line, style, escapePercent, plainMode, translateCore) ?: return null)
             if (k < bounds.size) sb.append(bounds[k])
         }
         sb.append(pb.tailWs)
@@ -150,13 +157,13 @@ object MaskedLines {
         return segs to toks
     }
 
-    private fun assembleOriginal(line: Line, escapePercent: Boolean): String {
+    private fun assembleOriginal(line: Line, escapePercent: Boolean, plainMode: Boolean): String {
         val sb = StringBuilder()
         for (i in line.toks.indices) {
-            sb.append(AaptSanitizer.sanitizeSegment(line.segs[i], escapePercent))
+            sb.append(AaptSanitizer.sanitizeSegment(line.segs[i], escapePercent, true, plainMode))
             sb.append(line.toks[i].restore)
         }
-        sb.append(AaptSanitizer.sanitizeSegment(line.segs.last(), escapePercent))
+        sb.append(AaptSanitizer.sanitizeSegment(line.segs.last(), escapePercent, true, plainMode))
         return sb.toString()
     }
 
@@ -164,10 +171,11 @@ object MaskedLines {
         line: Line,
         style: MaskStyle,
         escapePercent: Boolean,
+        plainMode: Boolean,
         translateCore: suspend (String) -> String
     ): String? {
         // Dong chi co token / ky hieu: khong can dich
-        if (line.segs.none { s -> s.any { it.isLetter() } }) return assembleOriginal(line, escapePercent)
+        if (line.segs.none { s -> s.any { it.isLetter() } }) return assembleOriginal(line, escapePercent, plainMode)
         // Nguon da co chuoi giong mat na -> kieu nay khong an toan cho dong nay
         if (line.segs.any { s -> style.regex.containsMatchIn(s) || s.any { it in style.strayChars } }) return null
 
@@ -185,11 +193,17 @@ object MaskedLines {
         while (b > a && full[b - 1].isWhitespace()) b--
 
         val mt = translateCore(full.substring(a, b))
-        val unmasked = unmask(mt, line, style, escapePercent) ?: return null
+        val unmasked = unmask(mt, line, style, escapePercent, plainMode) ?: return null
         return full.substring(0, a) + unmasked + full.substring(b)
     }
 
-    private fun unmask(mt: String, line: Line, style: MaskStyle, escapePercent: Boolean): String? {
+    private fun unmask(
+        mt: String,
+        line: Line,
+        style: MaskStyle,
+        escapePercent: Boolean,
+        plainMode: Boolean
+    ): String? {
         val ms = style.regex.findAll(mt).toList()
         if (ms.size != line.toks.size) return null
 
@@ -203,13 +217,13 @@ object MaskedLines {
             seen[k] = true
             val piece = mt.substring(last, m.range.first)
             if (piece.any { it in style.strayChars }) return null
-            pieces.add(AaptSanitizer.sanitizeSegment(piece, escapePercent))
+            pieces.add(AaptSanitizer.sanitizeSegment(piece, escapePercent, true, plainMode))
             order.add(k)
             last = m.range.last + 1
         }
         val rest = mt.substring(last)
         if (rest.any { it in style.strayChars }) return null
-        pieces.add(AaptSanitizer.sanitizeSegment(rest, escapePercent))
+        pieces.add(AaptSanitizer.sanitizeSegment(rest, escapePercent, true, plainMode))
 
         Spacing.fixAroundTokens(line.segs, line.toks.map { it.text }, order, pieces)
 
@@ -236,7 +250,7 @@ object MaskLab {
         /** So mau thuc su thu che do mat na (mau khong co token / chi co tu dien thi khong tinh). */
         val attempted: Int,
         val survived: Int,
-        /** Cac mau mat mat na (de xem bang mat va chinh kho mau / kieu mat na). */
+        /** Cac mau mat mat na (de xem bang mat va chinh khoi mau / kieu mat na). */
         val failures: List<String>
     ) {
         val rate: Double get() = if (attempted == 0) 0.0 else survived.toDouble() / attempted

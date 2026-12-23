@@ -33,6 +33,15 @@ import java.util.concurrent.atomic.AtomicInteger
  *  - Co che suy giam thich ung: 8 lan ML Kit that bai lien tiep thi bo
  *    qua han ML Kit cho phien (khong ton timeout cho moi chuoi nua).
  *  - Thiet bi CO GMS thi van uu tien ML Kit nhu cu (chat luong cao hon).
+ *
+ * v1.8.0 — CHIA CHUOI DAI THEO CAU (D23, bai hoc tu file that):
+ *  - File that co ~12 chuoi dai 395-2249 ky tu (BrowserSigninDesc...)
+ *    BI GIU TIENG ANH hoan toan: ML Kit chay qua timeout hoat dong dai,
+ *    that bai ca 2 lan + sweep -> khong bao gio dich duoc.
+ *  - Nay: chuoi > 1500 ky tu duoc chia theo dau cau (./!/\?/;/\n) thanh
+ *    cac manh <= 1500 ky tu, dich tung manh roi ghep lai dung thu tu;
+ *    timeout tu dong dai theo do dai manh. Manh nao that bai thi ca chuoi
+ *    coi nhu that bai (khong luu checkpoint gia).
  */
 class MlKitTranslator(
     // v1.6.0: override val de implement TextTranslator — engine chi phu thuoc
@@ -51,6 +60,8 @@ class MlKitTranslator(
         val dictionarySaves = AtomicInteger(0)
 
         private const val TRANSLATE_TIMEOUT_MS = 12_000L
+        // v1.8.0: gioi han 1 manh khi chia chuoi dai theo cau
+        private const val CHUNK_LIMIT = 1500
         private const val CACHE_LIMIT = 8192
 
         // Cache dung chung giua cac worker (khoa = doan goc)
@@ -126,9 +137,29 @@ class MlKitTranslator(
      *
      * Chuoi HAN: luon co ket qua tu bo tu dien ngoai tuyen (it nhat la
      * phan dich duoc) — khong bao gio de "dinh" Trung.
+     *
+     * v1.8.0: chuoi > 1500 ky tu duoc chia theo cau (D23) roi dich tung
+     * manh — khong con chuoi dai nao bi "treo" timeout den khi khong dich
+     * duoc gi.
      */
     override suspend fun translate(text: String): String? = withContext(Dispatchers.IO) {
         if (text.isBlank()) return@withContext text
+        if (text.length <= CHUNK_LIMIT) {
+            translateOne(text)
+        } else {
+            val sb = StringBuilder(text.length + 64)
+            for (part in splitForTranslate(text)) {
+                val r = translateOne(part) ?: return@withContext null
+                sb.append(r)
+            }
+            val joined = sb.toString()
+            if (joined.isNotBlank() && segCache.size < CACHE_LIMIT) segCache[text] = joined
+            joined
+        }
+    }
+
+    /** Dich 1 doan (<= CHUNK_LIMIT hoac manh da chia): toan bo logic v1.5.0. */
+    private suspend fun translateOne(text: String): String? = withContext(Dispatchers.IO) {
         segCache[text]?.let { return@withContext it }
 
         var result: String? = null
@@ -217,10 +248,44 @@ class MlKitTranslator(
         result
     }
 
-    /** Goi ML Kit 1 lan voi timeout de khong treo worker. */
+    /**
+     * v1.8.0: chia chuoi dai thanh cac manh theo dau cau. Cac manh ghep lai
+     * dung thu tu = du chuoi goc (byte cuoi moi manh duoc giu nguyen).
+     */
+    private fun splitForTranslate(text: String): List<String> {
+        val chunks = ArrayList<String>()
+        var start = 0
+        var i = 0
+        while (i < text.length) {
+            val c = text[i]
+            if ((c == '.' || c == '!' || c == '?' || c == ';' || c == '。' || c == '\n') &&
+                i + 1 - start >= CHUNK_LIMIT
+            ) {
+                chunks.add(text.substring(start, i + 1))
+                start = i + 1
+            }
+            i++
+        }
+        if (start < text.length) {
+            val rest = text.length - start
+            if (rest > CHUNK_LIMIT) {
+                // Manh cuoi van dai: cat tai khoang trang gan CHUNK_LIMIT nhat
+                var e = start + CHUNK_LIMIT
+                while (e > start + CHUNK_LIMIT / 2 && text[e] != ' ') e--
+                if (text[e] == ' ') e++
+                chunks.add(text.substring(start, e))
+                start = e
+            }
+            if (start < text.length) chunks.add(text.substring(start))
+        }
+        return chunks
+    }
+
+    /** Goi ML Kit 1 lan voi timeout tu dong dai theo do dai (v1.8.0). */
     private suspend fun translateOnce(text: String): String? {
+        val timeout = TRANSLATE_TIMEOUT_MS + (text.length / 500L) * 3000L
         return runCatching {
-            withTimeout(TRANSLATE_TIMEOUT_MS) {
+            withTimeout(timeout) {
                 translator.translate(text).await()
             }
         }.getOrNull()

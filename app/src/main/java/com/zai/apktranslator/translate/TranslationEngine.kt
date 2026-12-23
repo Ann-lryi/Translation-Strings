@@ -1,6 +1,7 @@
 package com.zai.apktranslator.translate
 
 import com.zai.apktranslator.core.AaptSanitizer
+import com.zai.apktranslator.core.EscapeMode
 import com.zai.apktranslator.core.PlaceholderProtector
 import com.zai.apktranslator.core.QuoteWrapper
 import com.zai.apktranslator.core.TranslatableUnit
@@ -9,8 +10,8 @@ import com.zai.apktranslator.qa.QaSink
 
 /**
  * Neu boi worker khi bo dich that bai thuc su (loi / echo ban goc / ket qua
- * van con chu Han). Worker se KHONG luu checkpoint cho don vi nay — lan chay
- * sau (hoac luot sweep thu lai cuoi cung) se tu dong dich lai. Khac voi
+ * van con chu Han). Worker se KHONG luu checkpoint cho don vi nay — lan
+ * chay sau (hoac luot sweep thu lai cuoi cung) se tu dong dich lai. Khac voi
  * return null = "khong can dich" (giu nguyen ban goc, tinh la skip hop le).
  */
 class TranslateFailedException(val preview: String) :
@@ -46,6 +47,18 @@ class TranslateFailedException(val preview: String) :
  *     (QaChecks) — vi pham ERROR thi KHONG xuat ban dich (tra null => giu
  *     ban goc de tep van build duoc); WARN ghi vao bao cao can soat (qaSink).
  *
+ * v1.8.0 — bai hoc tu file that string_origin.xml/string_dich.xml (loi
+ * SAVE_TARGET_MISSING khi dong goi lai):
+ *  8. QUY UOC ESCAPE THEO TEP (D18): EscapeMode.PLAIN (tep xuat tho tu
+ *     NP Manager/arsc — dau nhay RAW, gan nhu khong backslash) thi KHONG
+ *     un-escape \'/\" truoc khi dich, KHONG escape lai khi ghep, KHONG nhan
+ *     doi '%' — dung quy uoc cua tep nguon. AAPT giu hanh vi cu.
+ *  9. ROUTER TRUNG (D22): doan co chu Han ma nguon chinh khac zh duoc dua
+ *     sang bo dich zh rieng [zhTranslator] — sua "92 chuoi van con tieng
+ *     Trung" trong file that (nguon chon "en" nhung tep Chromium fork co
+ *     chuoi Trung thuan: 投屏, 设备列表...). That bai thi roi ve tu dien
+ *     offline nhu cu.
+ *
  * Tra ve null neu chuoi khong can dich (skip hop le). Nem
  * [TranslateFailedException] neu bo dich that bai — worker KHONG luu
  * ket qua gia (lan sau tu dich lai).
@@ -55,7 +68,10 @@ class TranslationEngine(
     private val skipAlreadyVietnamese: Boolean = true,
     private val maskPolicy: MaskPolicy = SHARED_MASK_POLICY,
     private val userGlossary: UserGlossary? = null,
-    private val qaSink: QaSink? = null
+    private val qaSink: QaSink? = null,
+    // v1.8.0: bo dich Trung->Viet rieng cho cac doan chu Han khi nguon chinh
+    // khong phai "zh" (xem translateZhCore). Mac dinh null = hanh vi cu.
+    private val zhTranslator: TextTranslator? = null
 ) {
 
     companion object {
@@ -95,7 +111,10 @@ class TranslationEngine(
 
     suspend fun translateUnit(unit: TranslatableUnit): String? {
         val out = translateUnitUnchecked(unit) ?: return null
-        val issues = QaChecks.check(unit.originalBody, out, lang, unit.formatted)
+        // v1.8.0: cong QA biet che do PLAIN de bo qua kiem tra dau nhay
+        // escape (dau nhay RAW la quy uoc cua tep, khong phai loi).
+        val plain = unit.escapeMode == EscapeMode.PLAIN
+        val issues = QaChecks.check(unit.originalBody, out, lang, unit.formatted, plain)
         if (issues.isNotEmpty()) qaSink?.report(unit, out, issues)
         // Bat bien ky thuat bi vi pham -> KHONG xuat ban dich nay (giu ban
         // goc de aapt build duoc — chuoi co the con tieng nguon nhung khong
@@ -119,7 +138,11 @@ class TranslationEngine(
         if (trimmed.isEmpty()) return null
         if (PURE_REF.containsMatchIn(trimmed)) return null
 
-        val pb = PlaceholderProtector.split(body)
+        // v1.8.0 (D18): che do PLAIN giu nguyen dau nhay/gach cheo RAW cua tep
+        // nguon — khong un-escape truoc khi dich, khong escape lai khi ghep.
+        val plain = unit.escapeMode == EscapeMode.PLAIN
+
+        val pb = PlaceholderProtector.split(body, unescapeQuotes = !plain)
 
         val hasLetters = pb.segments.any { s -> s.any { it.isLetter() } }
         if (!hasLetters) return null
@@ -132,14 +155,15 @@ class TranslationEngine(
         // v1.6.0 (D7): '%' don le chi bi nhan doi khi chuoi THUC SU la chuoi
         // dinh dang (co placeholder hoac %%). Chuoi thuong ("50% off") doc
         // bang getString(id) khong format, nhan doi se hien "%%" tren man hinh.
-        val usesFormat = pb.tokens.any { it == "%%" || FORMAT_SPEC.matches(it) }
+        // Che do PLAIN (tep arsc tho) khong nhan doi '%' — do la quy uoc aapt.
+        val usesFormat = !plain && pb.tokens.any { it == "%%" || FORMAT_SPEC.matches(it) }
         val escapePercent = (unit.formatted ?: true) && usesFormat
         val positional = unit.formatted != false
 
-        translateMasked(pb, unit, escapePercent)?.let {
+        translateMasked(pb, unit, escapePercent, plain)?.let {
             return if (positional) AaptSanitizer.positionify(it) else it
         }
-        return translateBySegments(pb, unit, escapePercent, positional)
+        return translateBySegments(pb, unit, escapePercent, positional, plain)
     }
 
     // ------------------------------------------------------------------
@@ -148,12 +172,13 @@ class TranslationEngine(
     private suspend fun translateMasked(
         pb: PlaceholderProtector.ProtectedBody,
         unit: TranslatableUnit,
-        escapePercent: Boolean
+        escapePercent: Boolean,
+        plain: Boolean
     ): String? {
         if (maskPolicy.styles.isEmpty() || !maskPolicy.health.enabled()) return null
         // Chuoi co CDATA khong dung mat na (noi dung CDATA co the chua ky tu
         // giong mat na; cat doan co co biet trong/ngoai CDATA an toan hon)
-        if (pb.tokens.any { it == "<![CDATA[" || it == "]]>" }) return null
+        if (pb.tokens.any { it == "<![CDATA[" || it == "]]">" }) return null
         val hasMaskable = pb.tokens.any { !MaskedLines.isBoundary(it) }
         val hasTerms = userGlossary != null &&
             pb.segments.any { userGlossary.find(it, unit.name).isNotEmpty() }
@@ -165,7 +190,7 @@ class TranslationEngine(
 
         for (style in maskPolicy.styles) {
             val out = MaskedLines.translate(
-                pb, style, escapePercent, userGlossary, unit.name
+                pb, style, escapePercent, userGlossary, unit.name, plain
             ) { core -> translateCore(core, unit.name) }
             maskPolicy.health.record(out != null)
             if (out != null) return out
@@ -193,11 +218,12 @@ class TranslationEngine(
         pb: PlaceholderProtector.ProtectedBody,
         unit: TranslatableUnit,
         escapePercent: Boolean,
-        positional: Boolean
+        positional: Boolean,
+        plain: Boolean
     ): String {
         val out = ArrayList<String>(pb.segments.size)
         for ((i, seg) in pb.segments.withIndex()) {
-            out.add(translateSegment(seg, escapePercent, !pb.inCdata(i), unit.name))
+            out.add(translateSegment(seg, escapePercent, !pb.inCdata(i), unit.name, plain))
         }
         // Them khoang trang quanh token cho nguon khong dau cach (D3):
         // "已选择%d项" -> "Đã chọn %d mục" chu khong phai "Đã chọn%dmục"
@@ -209,10 +235,11 @@ class TranslationEngine(
         seg: String,
         escapePercent: Boolean,
         xmlEscape: Boolean,
-        resName: String
+        resName: String,
+        plain: Boolean
     ): String {
         if (seg.none { it.isLetter() }) {
-            return AaptSanitizer.sanitizeSegment(seg, escapePercent, xmlEscape)
+            return AaptSanitizer.sanitizeSegment(seg, escapePercent, xmlEscape, plain)
         }
 
         // Giu khoang trang dau/cuoi cua doan, chi dich phan loi trong
@@ -226,7 +253,8 @@ class TranslationEngine(
         return AaptSanitizer.sanitizeSegment(
             seg.substring(0, a) + coreOut + seg.substring(b),
             escapePercent,
-            xmlEscape
+            xmlEscape,
+            plain
         )
     }
 
@@ -248,7 +276,7 @@ class TranslationEngine(
 
         // 3. Tu dien UI chuan — CHI khi nguon la tieng Anh hoac Trung (sua D10
         //    ngay trong engine: tranh "Gift"/"Tip" dich nham voi nguon Duc,
-    //    Bo Dao Nha, Tay Ban Nha...). Ngon ngu khac de bo dich xu ly.
+        //    Bo Dao Nha, Tay Ban Nha...). Ngon ngu khac de bo dich xu ly.
         if (lang == "en" || lang == LANG_ZH) {
             UiGlossary.lookup(core)?.let { return it }
         }
@@ -262,6 +290,13 @@ class TranslationEngine(
      * dich (2 lan thu) roi lam mem ket qua.
      */
     private suspend fun translateCore(coreRaw: String, resName: String): String {
+        // v1.8.0 (D22): doan co chu Han ma nguon chinh khac Trung -> router
+        // sang bo dich zh rieng. Phai chay TRUOC resolveGlossary vi tu dien
+        // UI cua luong chinh khong phu chu Han (sua "92 chuoi van con tieng
+        // Trung" trong file that khi nguon chon "en").
+        if (lang != LANG_ZH && zhTranslator != null && Cjk.hasIdeograph(coreRaw)) {
+            translateZhCore(coreRaw, resName)?.let { return it }
+        }
         resolveGlossary(coreRaw, resName)?.let { return it }
         if (shouldKeepAsIs(coreRaw)) return coreRaw
 
@@ -282,11 +317,31 @@ class TranslationEngine(
     }
 
     /**
+     * v1.8.0: duong dich Trung->Viet rieng (dung bo dich zh cua engine):
+     * chuan hoa Phan->Gian, tra tu dien (nguoi dung / sach cu / UI Trung),
+     * goi bo dich zh voi guard "van con chu Han". That bai -> tra null de
+     * roi ve duong chinh (tu dien offline 1303 muc dam nhan nhu truoc).
+     */
+    private suspend fun translateZhCore(coreRaw: String, resName: String): String? {
+        val core = TraditionalToSimplified.convert(coreRaw)
+        userGlossary?.lookupExact(core, resName)?.let { return it }
+        Phrasebook.lookup(core)?.let { return it }
+        UiGlossary.lookup(core)?.let { return it }
+        if (shouldKeepAsIs(core)) return core
+        val zh = zhTranslator ?: return null
+        val out = zh.translate(core) ?: zh.translate(core) ?: return null
+        if (out.isBlank() || out == "null") return null
+        // Van con chu Han -> coi nhu that bai (roi ve duong chinh)
+        if (Cjk.letterCjkRatio(out) > 0.30) return null
+        return UiGlossary.polish(core, VietnamesePolisher.deepPolish(core, out))
+    }
+
+    /**
      * Bo qua dich cac tu "khong nen dich": chu viet hoa ngan ASCII (OK, VIP,
      * USB...), tu co so (v1.2, 3D), ky hieu don le...
      *
      * v1.6.0 (D1): CHI ap dung voi chu Latin ASCII. Chu khong Latin (Han/
-     * Nhat/Han Quoc/Thai/Hindi...) khong co hoa/thuong — truoc day
+     * Nhat/Han Quoc/Thai/Devanagari...) khong co hoa/thuong — truoc day
      * "core == core.uppercase()" luon dung voi cac chu nay nen chuoi ngan
      * nhu "设置/取消/ตั้งค่า/सेटिंग्स" bi giu nguyen, khong dich.
      *

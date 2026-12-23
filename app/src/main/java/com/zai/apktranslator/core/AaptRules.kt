@@ -9,6 +9,17 @@ package com.zai.apktranslator.core
  * placeholder nhu khi dich ca chuoi.
  *
  * Ghep lai theo dung thu tu: seg0 + token0 + seg1 + token1 ... + segN
+ *
+ * v1.8.0 ba token moi (bai hoc tu file that string_dich.xml):
+ *  - CHUOI ENTITY KEP: &amp;amp; truoc day bi tach thanh token &amp; + doan
+ *    van "amp;" roi may dich che khoang trang thanh "&amp; amp;" — pha noi
+ *    dung. Nay nuot CA CHUOI kep thanh 1 token.
+ *  - XUONG DONG RAW (0x0A): la noi dung that trong tep xuat tho (NP Manager
+ *    xuat arsc thanh xuong dong that). Truoc day may dich nen no thanh
+ *    khoang trang — mat 61/70 chuoi da dong trong file that. Nay la token
+ *    (va cung la ranh gioi dong trong che do mat na).
+ *  - PLACEHOLDER {tu_khoa}: {searchTerms}, {google:baseURL}... truoc day bi
+ *    may dich viet thuong/them khoang trang. Nay giu nguyen.
  */
 object PlaceholderProtector {
 
@@ -22,17 +33,21 @@ object PlaceholderProtector {
         Regex("<xg\\b[^>]*?(?:/>|>.*?</xg\\s*>)", RegexOption.DOT_MATCHES_ALL),
         // tag HTML/XML ngan trong chuoi: <b>, </b>, <br/>, <font ...>
         Regex("</?[a-zA-Z][a-zA-Z0-9_:-]*(?:\\s[^<>]{0,200})?/?>"),
-        // entity XML: &amp; &lt; &#39; &#x1F600; va entity cua app &app_name;
-        // (ten co dau gach duoi/cham/gach ngang giu nguyen — khong bi escape)
-        Regex("&[a-zA-Z][\\w.\\-]{1,30};|&#\\d{1,7};|&#[xX][0-9a-fA-F]{1,6};"),
+        // entity XML — v1.8.0: nuot CA CHUOI entity kep (&amp;amp;) nhu MOT
+        // token de khong bi tach thanh "&amp;" + "amp;" (loi D19); sau do moi
+        // den entity so / entity tu dinh nghia cua app (&app_name;)
+        Regex("&(?:amp;|lt;|gt;|quot;|apos;)+|&#\\d{1,7};|&#[xX][0-9a-fA-F]{1,6};|&[a-zA-Z][\\w.\\-]{1,30};"),
         // escape hop le cua aapt: \uXXXX
         Regex("\\\\u[0-9a-fA-F]{1,4}"),
-        // escape 1 ky tu: \n \t \r \\ \@ \? va "\\ " de giu khoang trang.
-        // KHONG boc tach \' va \": neu boc tach thi tu nhu "don\'t" bi xet
+        // escape 1 ky tu: \n \t \r \\ \@ \? va "\ " de giu khoang trang.
+        // KHONG boc tach \ va \": neu boc tach thi tu nhu "don't" bi xet
         // thanh 2 doan roi rac ("don" + "t") lam may dich ra cau rat ki la.
         // Thay vao do chung duoc un-escape thanh ' / " cho may dich, roi
         // AaptSanitizer se escape lai dung chuan aapt khi ghep ket qua.
         Regex("\\\\[ntr\\\\ @?]"),
+        // v1.8.0 (D20): xuong dong RAW la noi dung that — giu nguyen 100%.
+        // Dung truoc moi mau khac co the nuot no (khong mau nao lam).
+        Regex("\\r?\\n"),
         // cap %% phai duoc giu nguyen (truoc pattern placeholder chung)
         Regex("%%"),
         // placeholder dinh dang: %1$s %2$d %s %d %.2f... (khong cham dau cach,
@@ -45,9 +60,13 @@ object PlaceholderProtector {
         Regex("@[a-zA-Z][\\w.:$/-]*"),
         // URL / ten mien — KHONG nuot dau nhay, gach cheo hay < >
         Regex("(?:https?://|www\\.)[^\\s\"'<>\\\\]+"),
+        // v1.8.0 (D21): placeholder dang {tu_khoa} ({searchTerms},
+        // {google:imageURL}, {imageThumbnail}...) — dung SAU mau URL de URL
+        // chua {…} duoc giu nguyen CA KHOI; stand-alone thi nuot tung cap
+        Regex("\\{[^{}\\r\\n\\\\]{1,80}\\}"),
         // Emoji / bieu tuong co lan: giu nguyen 100%, tranh may dich lam mat
         // hoac nhan doi emoji (ZWJ sequence, variation selector, ky hieu chung)
-        Regex("(?:[\uD83C-\uDBFF][\uDC00-\uDFFF](?:\uFE0F)?(?:\u200D(?:[\uD83C-\uDBFF][\uDC00-\uDFFF](?:\uFE0F)?))*)|[\u2600-\u27BF\u2190-\u21FF\u2B00-\u2BFF\uFE0F]"),
+        Regex("(?:[\uD83C-\uDBFF][\uDC00-\uDFFF](?:\uFE0F)?(?:\u200D(?:[\uD83C-\uDBFF][\uDC00-\uDFFF](?:\uFE0F)?))*)|[\u2600-\u27BF\u2190-\u21FF\u2B00-\u2BFF\uFE0F]")
     )
 
     private val COMBINED = Regex(PATTERNS.joinToString("|") { "(?:${it.pattern})" })
@@ -69,13 +88,18 @@ object PlaceholderProtector {
             var open = false
             for (j in 0 until segIndex.coerceAtMost(tokens.size)) {
                 if (tokens[j] == "<![CDATA[") open = true
-                else if (tokens[j] == "]]>" ) open = false
+                else if (tokens[j] == "]]>") open = false
             }
             return open
         }
     }
 
-    fun split(body: String): ProtectedBody {
+    /**
+     * [unescapeQuotes] — v1.8.0: chi bat khi che do AAPT. Che do PLAIN (tep
+     * xuat tho NP Manager/arsc) giu nguyen dau nhay/gach cheo RAW cua tep
+     * nguon — khong un-escape, khong escape lai (D18).
+     */
+    fun split(body: String, unescapeQuotes: Boolean = true): ProtectedBody {
         val segments = ArrayList<String>()
         val tokens = ArrayList<String>()
         var last = 0
@@ -86,11 +110,18 @@ object PlaceholderProtector {
         }
         segments.add(body.substring(last))
 
-        // Un-escape \' va \" trong doan ban: may dich hieu "don't" chu khong
+        // Un-escape \ va \" trong doan ban: may dich hieu "don't" chu khong
         // thay dau gach cheo. AaptSanitizer se escape lai khi ghep ket qua.
-        for (i in segments.indices) {
-            if ('\\' in segments[i]) {
-                segments[i] = segments[i].replace("\\'", "'").replace("\\\"", "\"")
+        // Cap \\ (gach cheo da escape) duoc danh dau truoc de khong bi hong.
+        if (unescapeQuotes) {
+            for (i in segments.indices) {
+                if ('\\' in segments[i]) {
+                    segments[i] = segments[i]
+                        .replace("\\\\", "\u0001")
+                        .replace("\\'", "'")
+                        .replace("\\\"", "\"")
+                        .replace("\u0001", "\\\\")
+                }
             }
         }
 
@@ -121,8 +152,8 @@ object PlaceholderProtector {
      * Dao Nha/Tay Ban Nha/Y (é à ì ò ù...) deu duoc coi la tieng Viet nen
      * chuoi nguon nhu "Não há ações disponíveis", "Où êtes-vous ?" bi BO QUA
      * khong dich. Nay chi chu RIENG cua tieng Viet (a-breve, o-horn, u-horn,
-     * d-stroke va khoi Latin Extended Additional U+1EA0..U+1EF9) moi duoc xem
-     * la bang chung manh; chu dung chung chi cong vao ti le.
+     * d-stroke va khoi Latin Extended Additional U+1EA0..U+1EF9) moi duoc
+     * xem la bang chung manh; chu dung chung chi cong vao ti le.
      */
     private fun isVietnameseOnly(ch: Char): Boolean {
         val c = ch.lowercaseChar()
@@ -159,6 +190,10 @@ object PlaceholderProtector {
  *
  * v1.6.0: them co [xmlEscape] — NOI DUNG TRONG CDATA (& va < la ky tu thuong
  * loi D6) khong duoc escape & / <, nhung van escape dau nhay va gach cheo.
+ *
+ * v1.8.0: them co [plainMode] — tep quy uoc PLAIN (xuat tho NP Manager/arsc):
+ * KHONG them backslash vao dau nhay, giu nguyen cap gach cheo — dung quy uoc
+ * cua tep nguon de khi dong goi lai cac cong cu doc dong duoi (D18).
  */
 object AaptSanitizer {
 
@@ -167,20 +202,36 @@ object AaptSanitizer {
     private val PH_WITH_INDEX =
         Regex("^%(\\d+)\\$")
 
-    fun sanitizeSegment(seg: String, escapePercent: Boolean, xmlEscape: Boolean = true): String {
+    fun sanitizeSegment(
+        seg: String,
+        escapePercent: Boolean,
+        xmlEscape: Boolean = true,
+        plainMode: Boolean = false
+    ): String {
         if (seg.isEmpty()) return seg
         val sb = StringBuilder(seg.length + 8)
         var i = 0
         while (i < seg.length) {
             val c = seg[i]
             when {
+                // v1.8.0: che do PLAIN — giu nguyen cap gach cheo nhu tep nguon
+                plainMode && c == '\\' && i + 1 < seg.length -> {
+                    sb.append(c).append(seg[i + 1])
+                    i += 2
+                }
                 c == '\\' && i + 1 < seg.length -> {
                     // escape khong hop le -> nhan doi gach cheo (van hien dung goc)
                     sb.append("\\\\").append(seg[i + 1])
                     i += 2
                 }
-                c == '"' -> { sb.append("\\\""); i++ }
-                c == '\'' -> { sb.append("\\'"); i++ }
+                c == '"' -> {
+                    if (plainMode) sb.append(c) else sb.append("\\\"")
+                    i++
+                }
+                c == '\'' -> {
+                    if (plainMode) sb.append(c) else sb.append("\\'")
+                    i++
+                }
                 xmlEscape && c == '<' -> { sb.append("&lt;"); i++ }
                 xmlEscape && c == '&' -> {
                     // & con lai trong doan la & THO (bo dich sinh ra) — phai
@@ -189,7 +240,7 @@ object AaptSanitizer {
                 }
                 xmlEscape && c == ']' && i + 2 < seg.length &&
                     seg[i + 1] == ']' && seg[i + 2] == '>' -> {
-                    // "]]>" tho trong CDATA: aapt se bao loi neu khong doi thanh ]]&gt;
+                    // "]]"> tho trong CDATA: aapt se bao loi neu khong doi thanh ]]&gt;
                     sb.append("]]&gt;")
                     i += 3
                 }
