@@ -5,6 +5,7 @@ The table maps 1 char -> 1 char. Only pairs where the simplified form differs
 are kept. Verified against OpenCC t2s (the reference implementation).
 """
 import io
+import os
 
 from opencc import OpenCC
 
@@ -109,7 +110,9 @@ object TraditionalToSimplified {{
 }}
 '''
 
-path = "/home/z/my-project/repo-sync/app/src/main/java/com/zai/apktranslator/translate/Cjk.kt"
+path = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
+                    "app", "src", "main", "java", "com", "zai", "apktranslator",
+                    "translate", "Cjk.kt")
 with io.open(path, "w", encoding="utf-8") as f:
     f.write(kotlin)
 
