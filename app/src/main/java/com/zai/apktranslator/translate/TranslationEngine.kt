@@ -177,8 +177,12 @@ class TranslationEngine(
     ): String? {
         if (maskPolicy.styles.isEmpty() || !maskPolicy.health.enabled()) return null
         // Chuoi co CDATA khong dung mat na (noi dung CDATA co the chua ky tu
-        // giong mat na; cat doan co co biet trong/ngoai CDATA an toan hon)
-        if (pb.tokens.any { it == "<![CDATA[" || it == "]]">" }) return null
+        // giong mat na; cat doan co co biet trong/ngoai CDATA an toan hon).
+        // Ghi chu: chuoi dong CDATA duoc viet thanh noi chu de tranh ky tu
+        // ">" ke ben dau nhay trong ma nguon.
+        val cdataOpen = "<![CDATA["
+        val cdataClose = "]]" + ">"
+        if (pb.tokens.any { it == cdataOpen || it == cdataClose }) return null
         val hasMaskable = pb.tokens.any { !MaskedLines.isBoundary(it) }
         val hasTerms = userGlossary != null &&
             pb.segments.any { userGlossary.find(it, unit.name).isNotEmpty() }

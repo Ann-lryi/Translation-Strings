@@ -6,8 +6,10 @@ import com.zai.apktranslator.core.ResFile
 import com.zai.apktranslator.core.ResKind
 import com.zai.apktranslator.core.ResParser
 import com.zai.apktranslator.core.ResSplicer
+import com.zai.apktranslator.core.TranslatableUnit
 import com.zai.apktranslator.translate.MaskPolicy
 import com.zai.apktranslator.translate.MaskStyle
+import com.zai.apktranslator.translate.TraditionalToSimplified
 import com.zai.apktranslator.translate.TranslationEngine
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
@@ -17,7 +19,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * 9 test an toan DONG GOI (v1.8.0) — khoa cac loi phat hien tu file that
+ * Test an toan DONG GOI (v1.8.0) — khoa cac loi phat hien tu file that
  * string_origin.xml / string_dich.xml (9306 chuoi, bao loi
  * "java.io.IOException: SAVE_TARGET_MISSING" khi dong goi lai bang NP Manager).
  *
@@ -29,6 +31,7 @@ import org.junit.Test
  *  D21: placeholder {tu_khoa} ({searchTerms}...) giu nguyen (file that bi
  *       may dich bien thanh {sefttersms}, {Google: basurl}...).
  *  D22: doan chu Han dua sang bo dich zh rieng (file that con 92 chuoi Trung).
+ *  D24: bang Phan->Gian pairing theo CODE POINT (lech surrogate tu v1.4.0).
  *  Cong OutputGuard: don vi pha tep -> ve ban goc; tep lech cau truc -> ve goc.
  */
 class RepackSafetyTest {
@@ -67,14 +70,14 @@ class RepackSafetyTest {
         val engine = TranslationEngine(FakeTranslator("en"), true, MaskPolicy.OFF)
         val out = runBlocking { engine.translateUnit(u) }
         assertNotNull(out)
-        assertFalse("khong duoc them backslash-quote o che do PLAIN: $out", out!!.contains("\\\""))
-        assertFalse("khong duoc them backslash-apostrophe o che do PLAIN: $out", out.contains("\\'"))
+        // Che do PLAIN: KHONG duoc co bat ky backslash nao trong ban dich
+        assertFalse("khong duoc co backslash o che do PLAIN: $out", out!!.contains('\\'))
     }
 
     @Test
     fun aapt_mode_still_escapes_quotes() {
         val (out, _) = tr("Don't forget", mapOf("Don't forget" to "Đừng quên 'nhé'"))
-        assertEquals("Đừng quên \'nhé\'", out)
+        assertEquals("Đừng quên \\'nhé\\'", out)
     }
 
     // ---------- D19: chuoi entity kep ----------
@@ -82,11 +85,11 @@ class RepackSafetyTest {
     @Test
     fun double_entity_chain_stays_glued() {
         val (out, _) = tr(
-            "Search {searchTerms}&amp;amp;{google:RLZ} now",
-            mapOf("Search {0}{1}{2} now" to "Tìm {0}{1}{2} ngay"),
+            "Zap {searchTerms}&amp;amp;{google:RLZ} quox",
+            mapOf("Zap {0}{1}{2} quox" to "Chớp {0}{1}{2} quox"),
             maskPolicy = MaskPolicy(listOf(MaskStyle.BRACE))
         )
-        assertEquals("Tìm {searchTerms}&amp;amp;{google:RLZ} ngay", out)
+        assertEquals("Chớp {searchTerms}&amp;amp;{google:RLZ} quox", out)
         assertFalse("khong duoc che khoang trang vao entity kep", out!!.contains("&amp; amp;"))
     }
 
@@ -177,5 +180,17 @@ class RepackSafetyTest {
         )
         assertEquals(raw, out)
         assertEquals(1, OutputGuard.takeDocumentFallbacks())
+    }
+
+    // ---------- D24: bang Phan->Gian pairing theo CODE POINT ----------
+
+    @Test
+    fun t2s_table_aligns_code_points() {
+        // Truoc D24: "這" bi map nham thanh "触" (lech surrogate), "個/測/試"
+        // roi vao surrogate rac. Sau D24: pairing dung theo code point.
+        assertEquals("这是一个测试句", TraditionalToSimplified.convert("這是一個測試句"))
+        assertEquals("个", TraditionalToSimplified.convert("個"))
+        assertEquals("测", TraditionalToSimplified.convert("測"))
+        assertEquals("触", TraditionalToSimplified.convert("觸"))
     }
 }
