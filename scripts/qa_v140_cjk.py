@@ -12,13 +12,15 @@ Kiem tra 5 lop:
   E. MlKitTranslator: echo Trung -> THAT BAI (null), khong cache.
 """
 import io
+import os
 import random
 import re
 import sys
 
 from opencc import OpenCC
 
-ROOT = "/home/z/my-project/repo-sync/app/src/main/java/com/zai/apktranslator"
+ROOT = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
+                    "app", "src", "main", "java", "com", "zai", "apktranslator")
 cc = OpenCC("t2s")
 
 fails = []
