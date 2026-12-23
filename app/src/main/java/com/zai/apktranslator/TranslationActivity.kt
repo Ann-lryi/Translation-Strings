@@ -14,12 +14,14 @@ import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import com.google.android.material.progressindicator.LinearProgressIndicator
 import com.zai.apktranslator.core.Exporter
+import com.zai.apktranslator.core.OutputGuard
 import com.zai.apktranslator.core.ResFile
 import com.zai.apktranslator.core.ResParser
 import com.zai.apktranslator.core.ResScanner
 import com.zai.apktranslator.core.ScanCache
 import com.zai.apktranslator.core.TranslatableUnit
 import com.zai.apktranslator.store.CheckpointStore
+import com.zai.apktranslator.translate.Cjk
 import com.zai.apktranslator.translate.MaskPolicy
 import com.zai.apktranslator.translate.MaskStyle
 import com.zai.apktranslator.translate.MlKitTranslator
@@ -68,6 +70,14 @@ import java.util.concurrent.atomic.AtomicInteger
  *    qa-report.tsv de soat bang Excel/Sheets; chuoi bi tu choi (vi pham
  *    bat bien) duoc ghi chu ro trong hop thoai hoan tat.
  *  - Huy bgScope trong onDestroy (khong con leak coroutine).
+ *
+ * v1.8.0 — noi router Trung + cong an toan dong goi:
+ *  - Neu tep co chu Han (tep Chromium fork thuong co ~100 chuoi Trung ke ca
+ *    khi nguon chon "en") — dam bao mo hinh zh va moi worker co 1 bo dich
+ *    zh rieng truyen vao engine (router D22). Tai that bai khong chan quy
+ *    trinh: bo dich zh van con du phong tu dien offline 1303 muc.
+ *  - Xuat file: cong an toan OutputGuard trong ResSplicer tu ve ban goc cac
+ *    don vi pha tep — bao so luong ve ban goc tren man hinh dich.
  */
 class TranslationActivity : AppCompatActivity() {
 
@@ -116,7 +126,7 @@ class TranslationActivity : AppCompatActivity() {
     // BRACKET_HASH thu sau; ca hai hong thi roi ve cat doan nhu cu.
     private val sharedMaskPolicy = MaskPolicy(listOf(MaskStyle.BRACE, MaskStyle.BRACKET_HASH))
 
-    // Tu dien thuat ngu nguoi dung: tep "user_glossary.tsv" dat TRONG thu muc
+    // Tu dien thuat ngu nguoi dung: tep "user_glossary.tsv" dat trong thu muc
     // nguoi dung chon (cung cap voi values/). Khong co tep thi bo qua.
     @Volatile private var userGlossary: UserGlossary? = null
 
@@ -370,6 +380,20 @@ class TranslationActivity : AppCompatActivity() {
             }
         }
 
+        // v1.8.0 (D22): tep co chu Han (tep Chromium fork thuong co ~100 chuoi
+        // Trung ke ca khi nguon chon "en") — dam bao mo hinh zh de router
+        // Trung->Viet trong engine hoat dong. Chi tai khi tep thuc su co chu
+        // Han; tai that bai khong chan quy trinh: bo dich zh van con du phong
+        // tu dien offline 1303 muc.
+        if (files.any { (_, us) -> us.any { Cjk.hasIdeograph(it.originalBody) } }) {
+            val zhProbe = MlKitTranslator("zh")
+            try {
+                withContext(Dispatchers.IO) { zhProbe.ensureModels() }
+            } finally {
+                zhProbe.close()
+            }
+        }
+
         runTranslation()
     }
 
@@ -488,14 +512,17 @@ class TranslationActivity : AppCompatActivity() {
             repeat(WORKERS) {
                 launch(Dispatchers.IO) {
                     // Moi worker mot client ML Kit rieng de an toan thread.
-                    // v1.7.0: engine dung TextTranslator + mat na chung + tu
-                    // dien nguoi dung + cong QA chung.
+                    // v1.8.0: engine dung TextTranslator + mat na chung + tu
+                    // dien nguoi dung + cong QA chung + bo dich zh rieng cho
+                    // cac doan chu Han (router D22).
                     val translator = MlKitTranslator(sourceLang)
+                    val zhTranslator = MlKitTranslator("zh")
                     val engine = TranslationEngine(
                         translator,
                         maskPolicy = sharedMaskPolicy,
                         userGlossary = userGlossary,
-                        qaSink = report
+                        qaSink = report,
+                        zhTranslator = zhTranslator
                     )
                     try {
                         for (u in chan) {
@@ -551,6 +578,7 @@ class TranslationActivity : AppCompatActivity() {
                         }
                     } finally {
                         translator.close()
+                        zhTranslator.close()
                     }
                 }
             }
@@ -573,11 +601,13 @@ class TranslationActivity : AppCompatActivity() {
                 repeat(WORKERS) {
                     launch(Dispatchers.IO) {
                         val translator = MlKitTranslator(sourceLang)
+                        val zhTranslator = MlKitTranslator("zh")
                         val engine = TranslationEngine(
                             translator,
                             maskPolicy = sharedMaskPolicy,
                             userGlossary = userGlossary,
-                            qaSink = report
+                            qaSink = report,
+                            zhTranslator = zhTranslator
                         )
                         try {
                             for (u in chan2) {
@@ -609,6 +639,7 @@ class TranslationActivity : AppCompatActivity() {
                             }
                         } finally {
                             translator.close()
+                            zhTranslator.close()
                         }
                     }
                 }
@@ -795,6 +826,18 @@ class TranslationActivity : AppCompatActivity() {
                 val content = Exporter.splice(rf.rawText, units, translations)
                 Exporter.writeTextFile(context, dir, rf.displayName, content)
                 written++
+            }
+            // v1.8.0: cong an toan dong goi (OutputGuard trong ResSplicer) —
+            // bao so don vi da tu dong ve ban goc khi xuat de khong pha tep.
+            val rej = OutputGuard.takeRejected()
+            if (rej > 0) {
+                pendingLogs.add(
+                    LogEntry(
+                        "•",
+                        "Xuất: $rej chuỗi về bản gốc (cổng an toàn đóng gói)",
+                        true
+                    )
+                )
             }
             written
         }.getOrNull()
