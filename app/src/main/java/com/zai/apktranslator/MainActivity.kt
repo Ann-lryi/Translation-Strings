@@ -92,10 +92,22 @@ class MainActivity : AppCompatActivity() {
 
         val labels = LANGS.map { it.first }
         spinnerLang.adapter = ArrayAdapter(this, android.R.layout.simple_spinner_dropdown_item, labels)
-        spinnerLang.setSelection(prefs.getInt("lang_index", 0))
+        // v1.7.1: luu MA ngon ngu thay vi vi tri trong danh sach — khi them
+        // ngon ngu moi vao giua danh sach thi lua chon da luu khong bi xet lech.
+        // Van doc "lang_index" cu de tuong thich nguoc voi phien ban truoc.
+        val savedCode = prefs.getString("lang_code", null)
+        val savedIdx = if (savedCode != null) {
+            LANGS.indexOfFirst { it.second == savedCode }.coerceAtLeast(0)
+        } else {
+            prefs.getInt("lang_index", 0).coerceIn(0, LANGS.size - 1)
+        }
+        spinnerLang.setSelection(savedIdx)
         spinnerLang.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
             override fun onItemSelected(p: AdapterView<*>?, v: View?, pos: Int, id: Long) {
-                prefs.edit().putInt("lang_index", pos).apply()
+                prefs.edit()
+                    .putString("lang_code", LANGS[pos].second)
+                    .putInt("lang_index", pos)
+                    .apply()
             }
             override fun onNothingSelected(p: AdapterView<*>?) {}
         }
