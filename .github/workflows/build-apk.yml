@@ -21,6 +21,12 @@ jobs:
           VER=$(grep -oP 'versionName\s*=\s*"\K[^"]+' app/build.gradle.kts)
           echo "version=$VER" >> $GITHUB_OUTPUT
 
+      - name: Kiểm tra dữ liệu ngôn ngữ (QA Python)
+        run: |
+          pip install -q opencc-python-reimplemented
+          python3 scripts/test_quality_v2.py
+          python3 scripts/qa_v140_cjk.py
+
       - name: Cài JDK 17
         uses: actions/setup-java@v4
         with:
