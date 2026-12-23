@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<paths>
+    <!-- File ket qua dich APK nam trong getExternalFilesDir(null)/translated_apk -->
+    <external-files-path
+        name="translated_apk"
+        path="translated_apk/" />
+    <!-- Vung lam viec cache (filesDir/apk_work) -->
+    <files-path
+        name="apk_work"
+        path="apk_work/" />
+</paths>

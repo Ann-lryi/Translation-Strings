@@ -48,6 +48,12 @@ dependencies {
     // ML Kit On-Device Translation: AI dich offline, mien phi, khong can API key
     implementation("com.google.mlkit:translate:17.0.3")
 
+    // v2.0.0 — Dich truc tiep file APK:
+    // ARSCLib: doc/ghi resources.arsc + binary XML (string/array/plurals)
+    implementation("io.github.reandroid:ARSCLib:1.4.0")
+    // apksig: ky lai APK theo chuan Google (v2/v3, v1 khi minSdk<24)
+    implementation("com.android.tools.build:apksig:8.5.0")
+
     // v1.6.0: unit test chay tren JVM (khong can thiet bi/emulator) — logic
     // dich/escape aapt/cong QA duoc khoa bang 52 test trong CI
     // v1.8.0: + RepackSafetyTest (an toan dong goi) — workflow CI thuc su chay
