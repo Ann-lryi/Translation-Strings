@@ -10,6 +10,7 @@ import com.zai.apktranslator.translate.TranslationEngine
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.fail
 import org.junit.Assert.assertTrue
 import org.junit.Ignore
 import org.junit.Test
@@ -144,7 +145,7 @@ class Phase1RegressionTest {
         assertEquals("Công cụ tra cứu", out)   // cu: "tra cứu" bi doi thanh "tìm kiếm"
     }
 
-    // D10: tu dien UI chi ap dung cho dung ngon ngu nguoi
+    // D10: tu dien UI chi ap dung cho dung ngon ngu nguon
     // (D10 duoc gate NGAY TRONG ENGINE — chi tra lookup voi nguon en/zh)
     @Test
     fun d10_glossary_only_for_matching_source_language() {
