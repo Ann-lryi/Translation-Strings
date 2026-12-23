@@ -11,8 +11,8 @@ android {
         applicationId = "com.zai.apktranslator"
         minSdk = 24
         targetSdk = 34
-        versionCode = 10
-        versionName = "1.7.1"
+        versionCode = 11
+        versionName = "1.8.0"
     }
 
     buildTypes {
@@ -50,7 +50,8 @@ dependencies {
 
     // v1.6.0: unit test chay tren JVM (khong can thiet bi/emulator) — logic
     // dich/escape aapt/cong QA duoc khoa bang 52 test trong CI
-    // v1.7.0: workflow CI thuc su chay `gradle test` truoc khi dong goi APK
+    // v1.8.0: + RepackSafetyTest (an toan dong goi) — workflow CI thuc su chay
+    // `gradle test` truoc khi dong goi APK
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-core:1.8.1")
 }

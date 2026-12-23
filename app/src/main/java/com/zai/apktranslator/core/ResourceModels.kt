@@ -10,6 +10,22 @@ enum class ResKind {
 }
 
 /**
+ * Quy uoc escape cua tep nguon (v1.8.0) — bai hoc tu file that
+ * string_origin.xml / string_dich.xml (loi SAVE_TARGET_MISSING khi dong goi
+ * lai bang NP Manager):
+ *
+ *  - AAPT : tep sinh ra boi chuoi cong cu aapt/apktool — dau nhay va ky tu
+ *           dac biet duoc escape bang backslash (\', ", \n...). Ban dich
+ *           phai duoc escape lai theo chuan aapt truoc khi ghep.
+ *  - PLAIN: tep la ban xuat "tho" tu cac cong cu sua arsc (NP Manager...):
+ *           dau nhay giu nguyen RAW, gan nhu khong co backslash (file that:
+ *           chi 3 escape / 9306 chuoi). Neu engine van them \" hay \' vao
+ *           ban dich thi tep xuat LECH quy uoc — cac trinh phan tich khi
+ *           dong goi lai doc khong giong nhau va co the bao loi.
+ */
+enum class EscapeMode { AAPT, PLAIN }
+
+/**
  * Mot tep XML tai nguyen (vi du values/strings.xml) doc duoi dang van ban thuan.
  * Giu nguyen raw text de sau khi dich chi "may" lai phan than tag, moi thu khac
  * (comment, thu tu thuoc tinh, khoang trang...) giu nguyen tung byte.
@@ -27,6 +43,10 @@ data class ResFile(
  *
  * translatable=false se duoc giu nguyen. formatted=false thi ky tu '%' duoc
  * coi la ky tu thuong (khong doi thanh '%%').
+ *
+ * escapeMode (v1.8.0): quy uoc escape cua tep chua don vi nay — ResParser tu
+ * phat hien theo ti le backslash trong cac than; mac dinh AAPT cho don vi
+ * dung tay/unit test (giu hanh vi aapt nhu cac ban truoc).
  */
 data class TranslatableUnit(
     val fileRelPath: String,
@@ -37,7 +57,8 @@ data class TranslatableUnit(
     val bodyEnd: Int,
     val originalBody: String,
     val translatable: Boolean,
-    val formatted: Boolean?
+    val formatted: Boolean?,
+    val escapeMode: EscapeMode = EscapeMode.AAPT
 ) {
     /**
      * Khoa luu tien do. Co kem hash cua noi dung goc nen neu tep goc thay doi
@@ -54,11 +75,14 @@ data class TranslatableUnit(
 
     companion object {
         /**
-         * v2 (v1.6.0): sua D1-D15 + che do mat na + cong QA — ket qua pipeline
-         * v1 (v1.5.0 tro ve truoc) khong duoc tai su dung.
+         * v2 (v1.6.0): sua D1-D15 + che do mat na + cong QA.
          * v3 (v1.7.0): ap D8/D9/D10 (camelCase + PAIR_FIX ranh gioi tu +
-         * tu dien UI phan ngon ngu) — ket qua pipeline v2 khong tai su dung.
+         *              tu dien UI phan ngon ngu).
+         * v4 (v1.8.0): quy uoc escape theo tep (PLAIN/AAPT) + token entity
+         *              kep + token xuong dong RAW + token {tu_khoa} + router
+         *              Trung + chia chuoi dai — ket qua pipeline v3 khong
+         *              tai su dung (loi SAVE_TARGET_MISSING da chung minh).
          */
-        const val PIPELINE_VERSION = 3
+        const val PIPELINE_VERSION = 4
     }
 }

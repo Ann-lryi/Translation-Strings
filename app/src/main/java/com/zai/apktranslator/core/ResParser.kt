@@ -7,6 +7,13 @@ package com.zai.apktranslator.core
  * escape. Thay vao do: quet bang regex tren van ban thuan, ghi lai vi tri bat
  * dau / ket thuc cua THAN moi tag de sau nay chi thay the dung doan do.
  * Nho vay moi thu ben ngoai than tag giu nguyen 100%.
+ *
+ * v1.8.0 — tu phat hien QUY UOC ESCAPE cua tep (EscapeMode) dua tren ti le
+ * cac than co backslash:
+ *  - ti le >= 2%  -> AAPT  (tep kieu aapt/apktool: \' \" \n rong rai)
+ *  - ti le < 2%   -> PLAIN (tep xuat tho tu NP Manager/arsc: dau nhay RAW)
+ * File that cua nguoi dung: 3/9306 than co escape = 0.03% -> PLAIN. Nho vay
+ * ban dich KHONG con them \"/\' vao tep xuat — dung quy uoc cua tep nguon.
  */
 object ResParser {
 
@@ -26,6 +33,10 @@ object ResParser {
         Regex("([\\w:.-]+)\\s*=\\s*\"([^\"]*)\"")
     private val commentRegex =
         Regex("<!--.*?-->", RegexOption.DOT_MATCHES_ALL)
+
+    // v1.8.0: mot cap backslash bat ky trong than = dau hieu escape kieu aapt
+    private val escapeSeq = Regex("\\\\.")
+    private const val AAPT_RATIO_MIN_PERCENT = 2
 
     private fun parseAttrs(text: String): Map<String, String> {
         val map = LinkedHashMap<String, String>()
@@ -133,6 +144,15 @@ object ResParser {
             }
         }
 
+        // v1.8.0: phat hien quy uoc escape cua tep va gan cho tat ca don vi.
+        // Mac dinh da la AAPT (field default) — chi ghi de thanh PLAIN khi tep
+        // gan nhu khong dung escape (dung quy uoc xuat tho NP Manager/arsc).
+        if (units.isNotEmpty()) {
+            val withEsc = units.count { escapeSeq.containsMatchIn(it.originalBody) }
+            if (withEsc * 100 < units.size * AAPT_RATIO_MIN_PERCENT) {
+                return units.map { it.copy(escapeMode = EscapeMode.PLAIN) }
+            }
+        }
         return units
     }
 }
