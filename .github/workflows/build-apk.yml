@@ -32,6 +32,12 @@ jobs:
         with:
           gradle-version: '8.7'
 
+      # v1.7.0: chay 52+ unit test JVM TRUOC khi dong goi — test hong thi
+      # khong build APK, khong phat hanh APK loi (truoc day chi assembleDebug,
+      # bo test roi ra moi khong bao gio duoc chay).
+      - name: Chạy unit test (JVM)
+        run: gradle test --no-daemon
+
       - name: Build APK (debug)
         run: gradle assembleDebug --no-daemon
 
