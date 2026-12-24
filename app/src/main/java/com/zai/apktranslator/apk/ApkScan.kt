@@ -15,6 +15,7 @@ import com.reandroid.xml.StyleText
 import com.zai.apktranslator.core.EscapeMode
 import com.zai.apktranslator.core.ResKind
 import com.zai.apktranslator.core.TranslatableUnit
+import com.zai.apktranslator.log.AppLog
 
 /**
  * Thong tin co ban cua file APK da quet.
@@ -70,6 +71,9 @@ class ApkScanPlan(
  *
  * Moi chuoi tro thanh 1 TranslatableUnit voi EscapeMode.PLAIN (quy uoc RAW
  * cua gia tri arsc — dung chung bo may dich v1.8.0 cua chuc nang thu muc).
+ *
+ * v2.1.0: tep khong doc duoc (binary XML hong / arsc doc that bai) khong
+ * con bi bo qua im lang — ghi vao AppLog de chan doan.
  */
 object ApkScanner {
 
@@ -116,6 +120,7 @@ object ApkScanner {
             paths.sort()
             for (path in paths) {
                 runCatching { collectBinaryXml(apkModule, alias, path, xmlTargets, units, stats) }
+                    .onFailure { AppLog.e("Scan", "Lỗi quét binary XML: " + path, it) }
             }
         }
 
@@ -128,6 +133,7 @@ object ApkScanner {
             paths.sort()
             for (path in paths) {
                 runCatching { collectAssetsXml(apkModule, alias, path, assetTargets, units, stats) }
+                    .onFailure { AppLog.e("Scan", "Lỗi quét assets XML: " + path, it) }
             }
         }
 
@@ -151,7 +157,10 @@ object ApkScanner {
         appliers: MutableMap<String, MutableList<(String) -> Unit>>,
         stats: HashMap<String, Int>
     ) {
-        val table = runCatching { apkModule.getTableBlock() }.getOrNull() ?: return
+        val table = runCatching { apkModule.getTableBlock() }.getOrNull() ?: run {
+            AppLog.w("Scan", "Không đọc được resources.arsc — bỏ qua toàn bộ chuỗi arsc")
+            return
+        }
         // Bo qua framework (android: id=1 va cac framework da nap de resolve).
         val frameworkIds = HashSet<Int>()
         runCatching {
@@ -205,7 +214,7 @@ object ApkScanner {
             val doc = runCatching { e.getValueAsStyleDocument() }.getOrNull()
             val styled = doc != null && runCatching { doc.hasElements() }.getOrDefault(false)
             if (styled && doc != null) {
-                // Chuoi co the dinh dang (<b>, <i>...): dich tung node text,
+                // Chuoi co the dinh format (<b>, <i>...): dich tung node text,
                 // giu nguyen toan bo the — roi re-encode StyleDocument.
                 val texts = runCatching { doc.getStyleTexts() }.getOrNull() ?: continue
                 var i = 0
@@ -300,7 +309,10 @@ object ApkScanner {
         units: MutableList<TranslatableUnit>,
         stats: HashMap<String, Int>
     ) {
-        val doc = runCatching { apkModule.loadResXmlDocument(path) }.getOrNull() ?: return
+        val doc = runCatching { apkModule.loadResXmlDocument(path) }.getOrNull() ?: run {
+            AppLog.w("Scan", "Không đọc được binary XML: " + path)
+            return
+        }
         val relPath = "apk://$alias/$path"
         val list = xmlTargets.getOrPut(path) { ArrayList() }
         val attrOcc = HashMap<String, Int>()
@@ -394,4 +406,6 @@ object ApkScanner {
         // quote, khong nhan doi % (quy uoc da khoa vao pipeline v1.8.0).
         escapeMode = EscapeMode.PLAIN
     )
+
+    internal fun String.hasLetters(): Boolean = any { it.isLetter() }
 }
