@@ -42,10 +42,16 @@ import java.util.concurrent.atomic.AtomicInteger
  *    cac manh <= 1500 ky tu, dich tung manh roi ghep lai dung thu tu;
  *    timeout tu dong dai theo do dai manh. Manh nao that bai thi ca chuoi
  *    coi nhu that bai (khong luu checkpoint gia).
+ *
+ * v2.2.0 — CACHE THEO CAP NGON NGU: khoa cache them "nguon>dich|" de doi
+ * cap ngon ngu khong bao gio tra ban dich cu; tu dien Trung chi dung khi
+ * dich ve tieng Viet.
  */
 class MlKitTranslator(
     // v1.6.0: override val de implement TextTranslator — engine chi phu thuoc
     // giao dien, test duoc tren JVM voi FakeTranslator (Phase 0)
+    // v2.2.0: targetLang mac dinh "vi" de tuong thich nguoc call site cu;
+    // Activity truyen ro rang khi nguoi dung chon ngon ngu dich khac.
     override val sourceLang: String,
     private val targetLang: String = TranslateLanguage.VIETNAMESE
 ) : TextTranslator {
@@ -64,8 +70,13 @@ class MlKitTranslator(
         private const val CHUNK_LIMIT = 1500
         private const val CACHE_LIMIT = 8192
 
-        // Cache dung chung giua cac worker (khoa = doan goc)
+        // Cache dung chung giua cac worker (khoa = cặp ngon ngu + doan goc).
+        // v2.2.0: them "nguon>dich|" vao khoa — truoc day cache chi theo doan
+        // goc, doi cap ngon ngu giua 2 luot se tra ve BAN DICH CU sai ngon ngu.
         private val segCache = ConcurrentHashMap<String, String>()
+
+        private fun cacheKey(sourceLang: String, targetLang: String, text: String) =
+            "$sourceLang>$targetLang|$text"
     }
 
     /** ML Kit con kha dung khong (sau loi GMS/mo hinh se ve false). */
@@ -153,14 +164,17 @@ class MlKitTranslator(
                 sb.append(r)
             }
             val joined = sb.toString()
-            if (joined.isNotBlank() && segCache.size < CACHE_LIMIT) segCache[text] = joined
+            if (joined.isNotBlank() && segCache.size < CACHE_LIMIT) {
+                segCache[cacheKey(sourceLang, targetLang, text)] = joined
+            }
             joined
         }
     }
 
     /** Dich 1 doan (<= CHUNK_LIMIT hoac manh da chia): toan bo logic v1.5.0. */
     private suspend fun translateOne(text: String): String? = withContext(Dispatchers.IO) {
-        segCache[text]?.let { return@withContext it }
+        val key = cacheKey(sourceLang, targetLang, text)
+        segCache[key]?.let { return@withContext it }
 
         var result: String? = null
         if (mlKitHealthy) {
@@ -234,7 +248,9 @@ class MlKitTranslator(
         // v1.5.0: LUOI AN TOAN TU DIEN NGOAI TUYEN — ML Kit that bai/echo/
         // con chu Han thi bo tu dien 1303 muc dam nhan. Cau Trung luon ra
         // tieng Viet (it nhat la phan dich duoc), khong con "dinh" Trung.
-        if (result == null) {
+        // v2.2.0: tu dien Trung->Viet CHI dung khi dich sang tieng Viet —
+        // target khac ma tra tieng Viet la sai ngon ngu.
+        if (result == null && targetLang == "vi") {
             val dict = ZhDictionary.translate(text)
             if (dict != text && dict.isNotBlank()) {
                 result = dict
@@ -243,7 +259,7 @@ class MlKitTranslator(
         }
 
         if (result != null && segCache.size < CACHE_LIMIT) {
-            segCache[text] = result
+            segCache[key] = result
         }
         result
     }
