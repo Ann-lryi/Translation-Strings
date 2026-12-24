@@ -22,6 +22,8 @@ import com.zai.apktranslator.apk.ApkSignerUtil
 import com.zai.apktranslator.apk.ApkWriter
 import com.zai.apktranslator.core.TranslatableUnit
 import com.zai.apktranslator.qa.QaReport
+import com.zai.apktranslator.log.AppLog
+import com.zai.apktranslator.log.LogViewer
 import com.zai.apktranslator.store.CheckpointStore
 import com.zai.apktranslator.translate.Cjk
 import com.zai.apktranslator.translate.MaskPolicy
@@ -60,6 +62,10 @@ import java.util.concurrent.atomic.AtomicInteger
  *      (apksig v2/v3) — KET QUA LA APK CAI DUOC NGAY, khong con buoc NP
  *      Manager tu dong goi lai (nguyen nhan SAVE_TARGET_MISSING da bi loai
  *      bo tu quy trinh).
+ *
+ * v2.1.0 — trinh ghi log toan cuc: toan bo pipeline (sao chep, quet, dich,
+ * sweep, ghi ban dich, dong goi, ky, copy Download) deu ghi vao AppLog
+ * kem stack trace khi loi; nut "Xem log loi" mo hop thoai xem/gui/xoa log.
  */
 class ApkModeActivity : AppCompatActivity() {
 
@@ -140,6 +146,9 @@ class ApkModeActivity : AppCompatActivity() {
         setContentView(R.layout.activity_apk_mode)
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
 
+        // v2.1.0: khoi dong trinh ghi log toan cuc
+        AppLog.init(this)
+
         checkpoint = CheckpointStore(this)
 
         txtStatus = findViewById(R.id.txtStatus)
@@ -164,6 +173,9 @@ class ApkModeActivity : AppCompatActivity() {
         sourceLang = intent.getStringExtra("lang") ?: "en"
         retranslate = intent.getBooleanExtra("retranslate", false)
 
+        AppLog.i("ApkMode", "Mở chế độ dịch APK (nguồn=" + sourceLang +
+                ", dịch lại=" + retranslate + ")")
+
         logAdapter = LogAdapter()
         val rv = findViewById<RecyclerView>(R.id.logList)
         rv.layoutManager = LinearLayoutManager(this)
@@ -177,6 +189,10 @@ class ApkModeActivity : AppCompatActivity() {
         btnShare.setOnClickListener { shareResult() }
         btnInstall.setOnClickListener { installResult() }
 
+        // v2.1.0: nut xem log loi
+        val btnViewLog = findViewById<Button>(R.id.btnViewLog)
+        btnViewLog.setOnClickListener { LogViewer.show(this) }
+
         updateButtons()
         startTick()
     }
@@ -189,6 +205,7 @@ class ApkModeActivity : AppCompatActivity() {
     // Pha 1: sao chep + quet
     // ------------------------------------------------------------------
     private fun onApkPicked(uri: Uri) {
+        AppLog.i("ApkMode", "Đã chọn APK: " + uri)
         state = STATE_PREPARING
         updateButtons()
         txtStatus.text = getString(R.string.apk_copying)
@@ -221,6 +238,7 @@ class ApkModeActivity : AppCompatActivity() {
             target
         }
         apkWorkFile = work
+        AppLog.i("ApkMode", "Sao chép input.apk xong: " + work.length() + " byte")
 
         txtStatus.text = getString(R.string.apk_scanning)
         val includeBinaryXml = chkBinaryXml.isChecked
@@ -233,6 +251,13 @@ class ApkModeActivity : AppCompatActivity() {
         plan = scanned
 
         val s = scanned.stats
+        AppLog.i(
+            "ApkMode",
+            "Quét xong " + scanned.info.packageName + " v" + scanned.info.versionName +
+                ": strings=" + (s["strings"] ?: 0) + ", arrays=" + (s["arrays"] ?: 0) +
+                ", plurals=" + (s["plurals"] ?: 0) + ", xml=" + (s["xml"] ?: 0) +
+                ", assets=" + (s["assets"] ?: 0) + ", cần dịch=" + scanned.translatableCount
+        )
         withContext(Dispatchers.Main) {
             txtApkInfo.text = getString(
                 R.string.apk_info_fmt,
@@ -378,6 +403,7 @@ class ApkModeActivity : AppCompatActivity() {
                                     pendingLogs.add(LogEntry(prev(u.originalBody), prev(ok), false))
                                 }
                                 else -> {
+                                    AppLog.e("ApkMode", "Dịch thất bại [" + u.checkpointKey + "]", res.exceptionOrNull())
                                     failCount.incrementAndGet()
                                     failedUnits.add(u)
                                     pendingLogs.add(
@@ -399,6 +425,7 @@ class ApkModeActivity : AppCompatActivity() {
         // Luot sweep thu lai chuoi loi 1 lan voi client moi
         val toRetry = failedUnits.toList()
         if (toRetry.isNotEmpty()) {
+            AppLog.w("ApkMode", "Sweep: thử lại " + toRetry.size + " chuỗi lỗi với client mới")
             pendingLogs.add(LogEntry("•", getString(R.string.retry_sweep_fmt, toRetry.size), true))
             val chan2 = Channel<TranslatableUnit>(Channel.UNLIMITED)
             coroutineScope {
@@ -424,6 +451,10 @@ class ApkModeActivity : AppCompatActivity() {
                                     checkpoint.put(u.checkpointKey, ok)
                                     failCount.decrementAndGet()
                                     pendingLogs.add(LogEntry(prev(u.originalBody), prev(ok), false))
+                                } else if (res.isSuccess) {
+                                    AppLog.i("ApkMode", "Giữ nguyên sau sweep [" + u.checkpointKey + "]")
+                                } else {
+                                    AppLog.e("ApkMode", "Vẫn thất bại sau sweep [" + u.checkpointKey + "]", res.exceptionOrNull())
                                 }
                             }
                         } finally {
@@ -466,6 +497,8 @@ class ApkModeActivity : AppCompatActivity() {
         val applied = withContext(Dispatchers.IO) {
             ApkWriter.applyTranslations(module, p, checkpoint)
         }
+        AppLog.i("ApkMode", "Đã ghi bản dịch: arsc=" + applied.arsc + ", xml=" + applied.xml +
+                ", assets=" + applied.assets)
         pendingLogs.add(
             LogEntry(
                 "•",
@@ -480,6 +513,7 @@ class ApkModeActivity : AppCompatActivity() {
             ApkWriter.writeApk(module, f) { path ->
                 currentPreview = path
             }
+            AppLog.i("ApkMode", "Đóng gói xong: " + f.length() + " byte")
             f
         }
 
@@ -490,6 +524,8 @@ class ApkModeActivity : AppCompatActivity() {
                 outSigned.delete()
                 ApkSignerUtil.sign(outUnsigned, outSigned, p.info.minSdk)
                 outSigned
+            }.onFailure {
+                AppLog.e("ApkMode", "Ký lại APK thất bại (minSdk=" + p.info.minSdk + ") — trả về bản CHƯA KÝ", it)
             }.getOrNull()
         }
         val resultFile = signed ?: outUnsigned
@@ -503,8 +539,18 @@ class ApkModeActivity : AppCompatActivity() {
         lastResultFile = finalFile
         lastResultSigned = signed != null
 
-        withContext(Dispatchers.IO) {
+        AppLog.i("ApkMode", "Kết quả: " + finalFile.name + " (" + finalFile.length() +
+                " byte, ký=" + (signed != null) + ")")
+
+        val downloads = withContext(Dispatchers.IO) {
             ApkOutput.copyToDownloads(this@ApkModeActivity, finalFile)
+        }
+        if (android.os.Build.VERSION.SDK_INT >= 29) {
+            if (downloads != null) {
+                AppLog.i("ApkMode", "Đã copy vào Download/: " + downloads)
+            } else {
+                AppLog.w("ApkMode", "Không copy được vào Download/ (file còn ở Android/data)")
+            }
         }
 
         state = STATE_DONE
@@ -528,7 +574,7 @@ class ApkModeActivity : AppCompatActivity() {
         val f = lastResultFile ?: return
         runCatching {
             startActivity(Intent.createChooser(ApkOutput.shareIntent(this, f), getString(R.string.apk_share)))
-        }
+        }.onFailure { AppLog.e("ApkMode", "Chia sẻ APK thất bại", it) }
     }
 
     private fun installResult() {
@@ -536,6 +582,7 @@ class ApkModeActivity : AppCompatActivity() {
         runCatching {
             startActivity(ApkOutput.installIntent(this, f))
         }.onFailure {
+            AppLog.e("ApkMode", "Cài APK thất bại", it)
             AlertDialog.Builder(this)
                 .setTitle(R.string.error_title)
                 .setMessage(it.message ?: "?")
@@ -580,6 +627,7 @@ class ApkModeActivity : AppCompatActivity() {
     }
 
     private fun onPipelineError(e: Exception) {
+        AppLog.e("ApkMode", "LỖI PIPELINE (state=" + state + ")", e)
         state = STATE_STOPPED
         updateButtons()
         val msg = e.message ?: e.javaClass.simpleName
