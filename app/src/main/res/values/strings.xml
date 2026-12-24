@@ -103,4 +103,10 @@
     <string name="log_clear">Xóa log</string>
     <string name="log_clear_confirm">Xóa toàn bộ nội dung log đã ghi?</string>
     <string name="log_cleared">Đã xóa log.</string>
+
+    <!-- ================= v2.1.1 — Log viewer kiểu terminal tối ================= -->
+    <string name="log_stats_fmt">Log — %1$d dòng • %2$d cảnh báo • %3$d lỗi</string>
+    <string name="log_filter_all">Tất cả</string>
+    <string name="log_filter_warn">Cảnh báo +</string>
+    <string name="log_filter_error">Chỉ lỗi</string>
 </resources>
