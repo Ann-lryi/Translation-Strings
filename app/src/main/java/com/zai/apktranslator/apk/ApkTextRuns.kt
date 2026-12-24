@@ -49,11 +49,15 @@ object ApkTextRuns {
             val v = runCatching {
                 val s = m.groupValues[2]
                 if (m.groupValues[1] == "x") s.toInt(16) else s.toInt(10)
-            }.getOrNull() ?: return@m.groupValues[0]
-            if (v in 1..0x10FFFF) {
-                val ch = v.toChar()
-                if (Character.isValidCodePoint(v)) ch.toString() else m.groupValues[0]
-            } else m.groupValues[0]
+            }.getOrNull()
+            // Entity hop le (code point dung) -> tra ve ky tu tuong ung
+            // (ho tro ca ngoai BMP qua String(intArrayOf...)); sai -> giu
+            // nguyen entity goc. Khong dung labeled return trong lambda nay.
+            if (v != null && v >= 1 && Character.isValidCodePoint(v)) {
+                String(intArrayOf(v), 0, 1)
+            } else {
+                m.groupValues[0]
+            }
         }
         return out
     }
@@ -63,3 +67,10 @@ object ApkTextRuns {
         .replace("<", "&lt;")
         .replace(">", "&gt;")
 }
+
+/**
+ * Ky tu co chu cai (dung de loc bo cac gia tri chi la so / tham chieu /
+ * id so). Khai bao INTERNAL tai day de ApkScan va ApkWriter deu dung duoc
+ * mot dinh nghia duy nhat.
+ */
+internal fun String.hasLetters(): Boolean = any { it.isLetter() }

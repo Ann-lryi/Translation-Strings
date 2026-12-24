@@ -28,7 +28,7 @@ data class ApkInfo(
 )
 
 /**
- * Mot vi tri chuoi trong binary XML (res/**.xml) hoac XML thuan (assets/**.xml).
+ * Mot vi tri chuoi trong binary XML (cac file .xml trong res/) hoac XML thuan (assets/).
  *
  * Vi tri duoc dinh danh bang: path + attrName (null = text node) + occurrence
  * (so thu tu xuat hien cua attr co cung ten / text node trong khi di theo
@@ -63,10 +63,10 @@ class ApkScanPlan(
  *  1. resources.arsc — <string>, <string-array> (tung <item>), <plurals>
  *     (tung quantity). Chi dich config MAC DINH (qualifier rong) — cac
  *     config ngon ngu san co (-vi, -en...) giu nguyen, thiet bi tu fallback.
- *  2. Binary XML trong res/**.xml — gia tri literal cua cac thuoc tinh
+ *  2. Binary XML trong thu muc res/ (cac file .xml) — gia tri literal cua cac thuoc tinh
  *     "chuoi giao dien" (android:text, hint, contentDescription...) va
  *     text node. Day la cac chuoi KHONG nam trong arsc (yeu cau moi).
- *  3. XML thuan trong assets/**.xml — text node (thu nghiem, tat mac dinh).
+ *  3. XML thuan trong thu muc assets/ (cac file .xml) — text node (thu nghiem, tat mac dinh).
  *
  * Moi chuoi tro thanh 1 TranslatableUnit voi EscapeMode.PLAIN (quy uoc RAW
  * cua gia tri arsc — dung chung bo may dich v1.8.0 cua chuc nang thu muc).
@@ -290,7 +290,7 @@ object ApkScanner {
     }
 
     // ------------------------------------------------------------------
-    // 2. Binary XML (res/**.xml) — chuoi NGOAI arsc
+    // 2. Binary XML trong res/ (cac file .xml) — chuoi NGOAI arsc
     // ------------------------------------------------------------------
     private fun collectBinaryXml(
         apkModule: ApkModule,
@@ -343,7 +343,7 @@ object ApkScanner {
     }
 
     // ------------------------------------------------------------------
-    // 3. XML thuan trong assets/**.xml
+    // 3. XML thuan trong thu muc assets/ (cac file .xml)
     // ------------------------------------------------------------------
     private fun collectAssetsXml(
         apkModule: ApkModule,
@@ -394,6 +394,4 @@ object ApkScanner {
         // quote, khong nhan doi % (quy uoc da khoa vao pipeline v1.8.0).
         escapeMode = EscapeMode.PLAIN
     )
-
-    private fun String.hasLetters(): Boolean = any { it.isLetter() }
 }
