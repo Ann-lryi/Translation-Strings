@@ -5,6 +5,10 @@
 > dụng gì tiếp theo. Mọi mục trong lộ trình đều gắn với một tính năng thật
 > của một công cụ được kiểm chứng thực tế, không mục nào là lý thuyết suông.
 
+> ✅ **Trạng thái v2.1.1 (versionCode 14)**: phần "trình xem log terminal tối"
+> bên dưới đã phát hành — LogFormat.kt (lõi thuần Kotlin) + LogFormatTest
+> (8 test JVM) + LogViewer.kt (nền tối, tô màu theo mức, chip lọc, thống kê).
+
 ## 1. Các nguồn cảm hứng chính
 
 | Nguồn | Lĩnh vực | Bài học cụ thể cho ApkTranslator |
