@@ -43,7 +43,8 @@ fun resetFake(table: Map<String, String> = emptyMap()) {
     FakeTranslatorState.failAll = false
 }
 
-/** Chay engine voi FakeTranslator; tra ve (ket qua, cac chuoi da gui bo dich). */
+/** Chay engine voi FakeTranslator; tra ve (ket qua, cac chuoi da gui bo dich).
+ *  v2.2.0: them [targetLang] de kiem chung ho tro cap ngon ngu bat ky. */
 fun tr(
     body: String,
     table: Map<String, String> = emptyMap(),
@@ -51,10 +52,11 @@ fun tr(
     formatted: Boolean? = null,
     maskPolicy: MaskPolicy = MaskPolicy.OFF,
     skip: Boolean = true,
-    userGlossary: UserGlossary? = null
+    userGlossary: UserGlossary? = null,
+    targetLang: String = "vi"
 ): Pair<String?, List<String>> {
     resetFake(table)
-    val engine = TranslationEngine(FakeTranslator(lang), skip, maskPolicy, userGlossary)
+    val engine = TranslationEngine(FakeTranslator(lang), skip, maskPolicy, userGlossary, null, null, targetLang)
     val out = runBlocking { engine.translateUnit(unit(body, formatted)) }
     return out to ArrayList(FakeTranslatorState.sent)
 }
