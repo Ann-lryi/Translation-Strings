@@ -20,6 +20,7 @@ import com.zai.apktranslator.core.ResParser
 import com.zai.apktranslator.core.ResScanner
 import com.zai.apktranslator.core.ScanCache
 import com.zai.apktranslator.core.TranslatableUnit
+import com.zai.apktranslator.log.AppLog
 import com.zai.apktranslator.store.CheckpointStore
 import com.zai.apktranslator.translate.Cjk
 import com.zai.apktranslator.translate.MaskPolicy
@@ -78,6 +79,11 @@ import java.util.concurrent.atomic.AtomicInteger
  *    trinh: bo dich zh van con du phong tu dien offline 1303 muc.
  *  - Xuat file: cong an toan OutputGuard trong ResSplicer tu ve ban goc cac
  *    don vi pha tep — bao so luong ve ban goc tren man hinh dich.
+ *
+ * v2.1.0 — trinh ghi log toan cuc: moi diem nuot loi cam deu ghi vao
+ * AppLog (file logs/current.log trong bo nho rieng cua app) kem stack
+ * trace — khong con truong hop loi chi hien "Co loi: ..." ma khong co
+ * du lieu ky thuat de chan doan.
  */
 class TranslationActivity : AppCompatActivity() {
 
@@ -169,6 +175,9 @@ class TranslationActivity : AppCompatActivity() {
         setContentView(R.layout.activity_translation)
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
 
+        // v2.1.0: khoi dong trinh ghi log toan cuc
+        AppLog.init(this)
+
         // Chi tao bo luu — viec doc tep progress.jsonl (co the rat dai) se
         // chay tren IO trong pipeline, khong lam tre man hinh.
         checkpoint = CheckpointStore(this)
@@ -192,6 +201,9 @@ class TranslationActivity : AppCompatActivity() {
         treeUri = Uri.parse(intent.getStringExtra("tree_uri") ?: "")
         sourceLang = intent.getStringExtra("lang") ?: "en"
         retranslate = intent.getBooleanExtra("retranslate", false)
+
+        AppLog.i("Trans", "Mở phiên dịch thư mục (nguồn=" + sourceLang +
+                ", dịch lại=" + retranslate + ")")
 
         btnPause.setOnClickListener { onToggleRun() }
         btnStop.setOnClickListener { onStopClicked() }
@@ -341,6 +353,7 @@ class TranslationActivity : AppCompatActivity() {
         sharedTranslator = shared
         val modelOk = withContext(Dispatchers.IO) { shared.ensureModels() }
         if (!modelOk) {
+            AppLog.w("Trans", "Không tải được mô hình dịch '" + sourceLang + "' — cần mạng để tải mô hình ML Kit")
             state = STATE_STOPPED
             progressBar.isIndeterminate = false
             txtStatus.text = getString(R.string.model_error)
@@ -458,6 +471,8 @@ class TranslationActivity : AppCompatActivity() {
                         val units = ResParser.parse(rf)
                         if (units.none { it.translatable }) return@runCatching null
                         rf to units
+                    }.onFailure {
+                        AppLog.e("Trans", "Quét/parse thất bại: " + f.displayName, it)
                     }.getOrNull()
                     scanDone.incrementAndGet()
                     r
@@ -557,6 +572,7 @@ class TranslationActivity : AppCompatActivity() {
                                     )
                                 }
                                 else -> {
+                                    AppLog.e("Trans", "Dịch thất bại [" + u.checkpointKey + "]", res.exceptionOrNull())
                                     // v1.4.0: THAT BAI khong luu checkpoint —
                                     // lan chay sau se tu dich lai dung chuoi do
                                     // (truoc day ban goc bi luu thanh "ket qua"
@@ -589,6 +605,7 @@ class TranslationActivity : AppCompatActivity() {
         val toRetry = failedUnits.toList()
         if (toRetry.isNotEmpty()) {
             sweepActive = true
+            AppLog.w("Trans", "Sweep: thử lại " + toRetry.size + " chuỗi lỗi với client mới")
             pendingLogs.add(
                 LogEntry("•", getString(R.string.retry_sweep_fmt, toRetry.size), true)
             )
@@ -626,6 +643,7 @@ class TranslationActivity : AppCompatActivity() {
                                         )
                                     )
                                 } else {
+                                    AppLog.e("Trans", "Vẫn thất bại sau sweep [" + u.checkpointKey + "]", res.exceptionOrNull())
                                     // Van loi: khong luu — lan chay sau se thu tiep
                                     pendingLogs.add(
                                         LogEntry(
@@ -701,6 +719,7 @@ class TranslationActivity : AppCompatActivity() {
 
     /** Loi pipeline: bao ro cho nguoi dung, giu tien do de dich tiep. */
     private fun onPipelineError(e: Exception) {
+        AppLog.e("Trans", "LỖI PIPELINE", e)
         state = STATE_STOPPED
         updateButtons()
         val msg = e.message ?: e.javaClass.simpleName
@@ -840,6 +859,8 @@ class TranslationActivity : AppCompatActivity() {
                 )
             }
             written
+        }.onFailure {
+            AppLog.e("Trans", "Xuất values-vi/ thất bại", it)
         }.getOrNull()
     }
 
