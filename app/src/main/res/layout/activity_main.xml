@@ -126,6 +126,16 @@
             app:cornerRadius="28dp"
             app:icon="@android:drawable/ic_menu_manage" />
 
+        <!-- v2.1.0: nut xem log loi -->
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/btnViewLog"
+            style="@style/Widget.Material3.Button.OutlinedButton"
+            android:layout_width="match_parent"
+            android:layout_height="44dp"
+            android:layout_marginTop="6dp"
+            android:text="@string/log_btn_view"
+            app:cornerRadius="14dp" />
+
         <!-- ===== Buoc 2: Tuy chon ===== -->
         <com.google.android.material.card.MaterialCardView
             android:layout_width="match_parent"

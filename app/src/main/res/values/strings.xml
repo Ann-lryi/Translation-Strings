@@ -94,4 +94,13 @@
     <string name="apk_share">Chia sẻ APK</string>
     <string name="apk_install">Cài APK đã dịch</string>
     <string name="apk_build_again">Đóng gói lại APK</string>
+
+    <!-- ================= v2.1.0 — Trình ghi log ================= -->
+    <string name="log_btn_view">Xem log lỗi</string>
+    <string name="log_viewer_title">Log lỗi của app</string>
+    <string name="log_empty">Log đang trống — chưa có lỗi nào được ghi.</string>
+    <string name="log_share">Gửi log</string>
+    <string name="log_clear">Xóa log</string>
+    <string name="log_clear_confirm">Xóa toàn bộ nội dung log đã ghi?</string>
+    <string name="log_cleared">Đã xóa log.</string>
 </resources>
