@@ -10,6 +10,7 @@ import com.reandroid.arsc.chunk.xml.ResXmlAttribute
 import com.reandroid.arsc.chunk.xml.ResXmlElement
 import com.reandroid.arsc.chunk.xml.ResXmlTextNode
 import com.reandroid.arsc.value.ValueType
+import com.zai.apktranslator.log.AppLog
 import com.zai.apktranslator.store.CheckpointStore
 import java.io.File
 import java.security.KeyPairGenerator
@@ -38,7 +39,8 @@ object ApkTextAttrs {
  *
  * Nguyen tac an toan (ke thua OutputGuard v1.8.0): moi applier chay trong
  * runCatching — 1 vi tri loi khong bao gio lam hong cac vi tri khac, khong
- * bao gio ghi ket qua gia vao file.
+ * bao gio ghi ket qua gia vao file. v2.1.0: moi loi bi nuot deu duoc ghi
+ * vao log (AppLog) de co the chan doan.
  */
 object ApkWriter {
 
@@ -155,7 +157,10 @@ object ApkWriter {
                 zip.add(src)
             }
             applied
-        }.getOrDefault(0)
+        }.getOrElse {
+            AppLog.e("Write", "Ghi binary XML thất bại: " + path, it)
+            0
+        }
     }
 
     // ------------------------------------------------------------------
@@ -199,7 +204,10 @@ object ApkWriter {
             zip.remove(path)
             zip.add(newSrc)
             applied
-        }.getOrDefault(0)
+        }.getOrElse {
+            AppLog.e("Write", "Ghi assets XML thất bại: " + path, it)
+            0
+        }
     }
 
     // ------------------------------------------------------------------

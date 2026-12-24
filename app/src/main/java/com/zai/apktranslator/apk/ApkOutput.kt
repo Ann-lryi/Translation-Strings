@@ -6,6 +6,7 @@ import android.net.Uri
 import android.os.Build
 import android.provider.MediaStore
 import androidx.core.content.FileProvider
+import com.zai.apktranslator.log.AppLog
 import java.io.File
 
 /**
@@ -48,6 +49,8 @@ object ApkOutput {
                 file.inputStream().use { it.copyTo(out) }
             } ?: return@runCatching null
             uri
+        }.onFailure {
+            AppLog.e("Output", "Copy vào Download/ thất bại: " + file.name, it)
         }.getOrNull()
     }
 
