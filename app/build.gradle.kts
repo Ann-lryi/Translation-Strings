@@ -11,8 +11,8 @@ android {
         applicationId = "com.zai.apktranslator"
         minSdk = 24
         targetSdk = 34
-        versionCode = 15
-        versionName = "2.1.2"
+        versionCode = 16
+        versionName = "2.2.0"
     }
 
     buildTypes {
@@ -47,6 +47,10 @@ dependencies {
 
     // ML Kit On-Device Translation: AI dich offline, mien phi, khong can API key
     implementation("com.google.mlkit:translate:17.0.3")
+
+    // v2.2.0 — ML Kit Language Identification: AI tu nhan dien ngon ngu
+    // (tuy chon "Tu dong" cho ngon ngu nguon — khong phai doan thu cong)
+    implementation("com.google.mlkit:language-id:17.0.6")
 
     // v2.0.0 — Dich truc tiep file APK:
     // ARSCLib: doc/ghi resources.arsc + binary XML (string/array/plurals)
