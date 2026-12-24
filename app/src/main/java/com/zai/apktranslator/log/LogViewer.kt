@@ -28,10 +28,13 @@ object LogViewer {
 
     fun show(activity: AppCompatActivity) {
         activity.lifecycleScope.launch {
-            val text = withContext(Dispatchers.IO) {
+            // Lưu ý đặt tên biến: không được trùng "text" — nếu trùng thì
+            // trong apply { } của TextView phép gán text = ... sẽ bị Kotlin
+            // resolve vào biến cục bộ val này (lỗi "Val cannot be reassigned").
+            val logText = withContext(Dispatchers.IO) {
                 AppLog.readTail(activity, TAIL_CHARS)
             }
-            val display = if (text.isBlank()) activity.getString(R.string.log_empty) else text
+            val display = if (logText.isBlank()) activity.getString(R.string.log_empty) else logText
 
             val tv = TextView(activity).apply {
                 typeface = Typeface.MONOSPACE
