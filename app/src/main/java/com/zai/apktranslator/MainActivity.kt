@@ -22,6 +22,8 @@ import com.zai.apktranslator.core.ResParser
 import com.zai.apktranslator.core.ResScanner
 import com.zai.apktranslator.core.ScanCache
 import com.zai.apktranslator.core.TranslatableUnit
+import com.zai.apktranslator.log.AppLog
+import com.zai.apktranslator.log.LogViewer
 import com.zai.apktranslator.store.CheckpointStore
 import com.zai.apktranslator.ui.FileAdapter
 import com.zai.apktranslator.ui.FileRow
@@ -76,6 +78,9 @@ class MainActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_main)
 
+        // v2.1.0: khoi dong trinh ghi log toan cuc (dong thoi lap crash handler)
+        AppLog.init(this)
+
         checkpoint = CheckpointStore(this)
 
         fileAdapter = FileAdapter()
@@ -119,6 +124,10 @@ class MainActivity : AppCompatActivity() {
         // v2.0.0: vao che do DICH TRUC TIEP FILE APK (khong can giai nen)
         btnApkMode.setOnClickListener { openApkMode() }
 
+        // v2.1.0: nut xem log loi (xem / gui / xoa file log)
+        val btnViewLog = findViewById<Button>(R.id.btnViewLog)
+        btnViewLog.setOnClickListener { LogViewer.show(this) }
+
         // Khoi phuc thu muc da chon lan truoc (neu van con quyen).
         // Viec quet tep se duoc onResume() thuc hien.
         val saved = prefs.getString("tree_uri", null)
@@ -129,6 +138,7 @@ class MainActivity : AppCompatActivity() {
 
     /** v2.0.0: mo man hinh dich truc tiep APK, truyen nguong nguon da chon. */
     private fun openApkMode() {
+        AppLog.i("Main", "Vào chế độ dịch trực tiếp file APK")
         val intent = Intent(this, ApkModeActivity::class.java)
             .putExtra("lang", LANGS[spinnerLang.selectedItemPosition].second)
             .putExtra("retranslate", chkRetranslate.isChecked)
