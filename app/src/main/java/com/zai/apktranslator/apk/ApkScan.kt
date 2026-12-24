@@ -109,7 +109,7 @@ object ApkScanner {
 
         if (includeBinaryXml) {
             val paths = ArrayList<String>()
-            for (src in apkModule.getZipEntryMap().inputSources) {
+            for (src in apkModule.getZipEntryMap().listInputSources()) {
                 val name = src.alias ?: continue
                 if (name.startsWith("res/") && name.endsWith(".xml")) paths.add(name)
             }
@@ -121,7 +121,7 @@ object ApkScanner {
 
         if (includeAssetsXml) {
             val paths = ArrayList<String>()
-            for (src in apkModule.getZipEntryMap().inputSources) {
+            for (src in apkModule.getZipEntryMap().listInputSources()) {
                 val name = src.alias ?: continue
                 if (name.startsWith("assets/") && name.endsWith(".xml")) paths.add(name)
             }

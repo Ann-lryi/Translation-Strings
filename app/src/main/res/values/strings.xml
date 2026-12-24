@@ -64,4 +64,34 @@
     <string name="qa_rejected_note_fmt">\n\n⚠ Cổng QA giữ bản gốc cho %1$d chuỗi vi phạm bất biến (placeholder/thẻ/XML sai) — chi tiết trong tệp qa-report.tsv để soát và sửa tay.</string>
     <string name="yes">Đồng ý</string>
     <string name="cancel">Hủy</string>
+
+    <!-- ================= v2.0.0 — Dich truc tiep file APK ================= -->
+    <string name="apk_pick_title">Dịch trực tiếp file APK</string>
+    <string name="apk_pick_desc">Chọn 1 file APK — app tự quét toàn bộ chuỗi (resources.arsc: strings / string-array / plurals + chuỗi literal trong XML giao diện), dịch rồi đóng gói, ký lại thành APK cài được ngay. Không cần giải nén hay dùng NP Manager.</string>
+    <string name="apk_pick_btn">Chọn file APK</string>
+    <string name="apk_no_file">Chưa chọn file APK.</string>
+    <string name="apk_copying">Đang sao chép APK vào vùng làm việc…</string>
+    <string name="apk_scanning">Đang quét chuỗi trong APK…</string>
+    <string name="apk_info_fmt">Tên gói: %1$s • Phiên bản: %2$s • minSdk: %3$d\nTên hiển thị: %4$s</string>
+    <string name="apk_scan_result_fmt">strings: %1$d • mảng/plurals: %2$d • XML giao diện: %3$d • assets: %4$d — tổng %5$d chuỗi sẽ dịch</string>
+    <string name="apk_scan_note">Chỉ dịch cấu hình mặc định (mọi ngôn ngữ dùng chung) — các config ngôn ngữ sẵn có của APK được giữ nguyên. Chuỗi có thẻ định dạng &lt;b&gt;/&lt;i&gt; được dịch từng phần, giữ nguyên thẻ.</string>
+    <string name="apk_options_title">TÙY CHỌN QUÉT</string>
+    <string name="apk_opt_binary_xml">Dịch chuỗi trong XML giao diện (layout/menu/preferences — nằm ngoài arsc)</string>
+    <string name="apk_opt_assets_xml">Dịch XML thuần trong thư mục assets/ (thử nghiệm — nên để tắt)</string>
+    <string name="apk_start">Bắt đầu dịch APK</string>
+    <string name="apk_no_translatable">Không tìm thấy chuỗi nào cần dịch trong APK này (hoặc đã dịch hết — các bản dịch cũ được tái sử dụng).</string>
+    <string name="apk_ready_fmt">Sẵn sàng: %1$d chuỗi cần dịch (đã dịch trước sẽ được bỏ qua).</string>
+    <string name="apk_applying">Đang ghi bản dịch vào APK…</string>
+    <string name="apk_applied_fmt">Đã ghi: %1$d giá trị arsc • %2$d vị trí XML • %3$d vị trí assets</string>
+    <string name="apk_building">Đang đóng gói APK (align chuẩn Android)…</string>
+    <string name="apk_signing">Đang ký lại APK (v2/v3)…</string>
+    <string name="apk_done_title">Hoàn tất!</string>
+    <string name="apk_done_short">Hoàn tất! Đã dịch %1$d giá trị.</string>
+    <string name="apk_done_fmt">Đã dịch %1$d giá trị.\n\nFile APK: %2$s</string>
+    <string name="apk_done_downloads">Ngoài ra file đã được copy vào Download/ApkTranslator/.</string>
+    <string name="apk_sign_ok">APK đã được ký v2/v3 — cài đặt trực tiếp được. Lưu ý: chữ ký khác bản gốc, nếu bản gốc đang cài trên máy thì phải gỡ bản gốc trước.</string>
+    <string name="apk_sign_fail_fmt">Ký thất bại (%1$s). File APK CHƯA KÝ vẫn được lưu — bạn có thể ký bằng NP Manager/MT Manager rồi cài.</string>
+    <string name="apk_share">Chia sẻ APK</string>
+    <string name="apk_install">Cài APK đã dịch</string>
+    <string name="apk_build_again">Đóng gói lại APK</string>
 </resources>
