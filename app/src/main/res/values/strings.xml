@@ -1,1 +1,119 @@
-STROPENGINE_REPLACE
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Dịch Tài Nguyên APK</string>
+    <string name="subtitle">Dịch strings.xml / arrays / plurals sang tiếng Việt bằng AI chạy ngay trên máy (miễn phí, không cần API key — chỉ cần mạng lần đầu để tải mô hình ~60MB).</string>
+    <string name="step_source">BƯỚC 1 — NGUỒN</string>
+    <string name="pick_folder">Chọn thư mục cần dịch</string>
+    <string name="pick_folder_btn">Chọn thư mục values/</string>
+    <string name="no_folder">Chưa chọn thư mục.</string>
+    <string name="scanning">Đang quét tệp…</string>
+    <string name="no_res_files">Không tìm thấy tệp tài nguyên nào trong thư mục này. Hãy chọn thư mục values/ đã giải nén từ APK.</string>
+    <string name="summary_fmt">Đã quét %1$d tệp • %2$d chuỗi cần dịch • %3$d đã dịch xong</string>
+    <string name="file_row_fmt">%1$d chuỗi • %2$d đã dịch</string>
+    <string name="step_options">BƯỚC 2 — TÙY CHỌN DỊCH</string>
+    <string name="source_language">Ngôn ngữ nguồn của tệp gốc</string>
+    <!-- v2.2.0: chọn cặp ngôn ngữ tuỳ ý — không cố định dịch sang tiếng Việt -->
+    <string name="target_language">Ngôn ngữ đích (dịch sang)</string>
+    <string name="source_auto_option">Tự động nhận diện (AI)</string>
+    <string name="same_lang_warning">Nguồn và đích đang là cùng một ngôn ngữ — bản dịch sẽ gần như giữ nguyên văn bản gốc.</string>
+    <string name="detecting_lang">AI đang nhận diện ngôn ngữ của tệp…</string>
+    <string name="detected_source_fmt">AI nhận diện ngôn ngữ nguồn: %s</string>
+    <string name="speed_fmt">Tốc độ: %1$d chuỗi/phút</string>
+    <string name="retranslate">Dịch lại cả những chuỗi đã dịch trước đó</string>
+    <string name="start_translate">Bắt đầu dịch</string>
+    <string name="clear_progress">Xóa tiến độ đã lưu</string>
+    <string name="pipeline_note">Quy trình an toàn aapt: giữ nguyên tham chiếu tài nguyên, giữ đúng placeholder định dạng, escape dấu nháy đơn/kép, xử lý ký tự phần trăm, giữ nguyên tag xliff và entity. Tiến độ tự lưu — thoát app rồi mở lại vẫn dịch tiếp phần còn lại.</string>
+
+    <string name="checking_model">Đang kiểm tra mô hình dịch… (lần đầu cần mạng để tải, mỗi ngôn ngữ ~30MB)</string>
+    <string name="model_error">Không tải được mô hình dịch. Vui lòng kết nối mạng rồi bấm “Tiếp tục”.</string>
+    <string name="parsing_files">Đang đọc tệp XML…</string>
+    <string name="parsing_progress_fmt">Đang đọc tệp %1$d/%2$d…</string>
+    <string name="error_title">Lỗi</string>
+    <string name="error_msg_fmt">Có lỗi: %1$s\n\nTiến độ đã được lưu an toàn — bấm “Tiếp tục” để dịch phần còn lại.</string>
+    <string name="running">Đang dịch…</string>
+    <string name="paused">Đã tạm dừng — tiến độ đã lưu</string>
+    <string name="stopped">Đã dừng — tiến độ đã lưu. Bấm “Tiếp tục” để dịch tiếp.</string>
+    <string name="finished">Hoàn tất!</string>
+    <string name="progress_fmt">Đã dịch %1$d / %2$d chuỗi (%3$d%%) • %4$s chuỗi/phút • còn ~%5$s</string>
+    <string name="failed_suffix">Lỗi: %1$d</string>
+    <string name="kept_suffix">Giữ nguyên: %1$d</string>
+    <string name="stat_done_fmt">✓ %1$d</string>
+    <string name="stat_fail_fmt">✕ %1$d</string>
+    <string name="stat_kept_fmt">◌ %1$d</string>
+    <string name="eta_under_1m">dưới 1 phút</string>
+    <string name="eta_minutes">%1$d phút</string>
+    <string name="eta_hours">%1$dh %2$dp</string>
+    <string name="recent_title">Bản dịch gần đây</string>
+    <string name="log_kept">— giữ nguyên bản gốc</string>
+    <string name="log_fail">— lỗi, sẽ thử lại</string>
+    <string name="log_fail_still">— vẫn lỗi sau khi thử lại (lần chạy sau sẽ tự thử tiếp)</string>
+    <string name="retry_sweep_fmt">Đang thử lại %1$d chuỗi lỗi…</string>
+    <string name="auto_pause_title">Tự động tạm dừng</string>
+    <string name="auto_pause_msg">Bộ dịch bị treo quá lâu, app đã tạm dừng để giữ an toàn cho tiến độ. Bấm “Tiếp tục” để dịch phần còn lại.</string>
+
+    <string name="pause">Tạm dừng</string>
+    <string name="resume">Tiếp tục</string>
+    <string name="stop">Dừng lại</string>
+    <string name="export_values_vi">Xuất thư mục values-vi/</string>
+    <string name="exporting">Đang xuất…</string>
+    <string name="export_done">Đã xuất %1$d tệp.</string>
+    <string name="export_ok_title">Xuất thành công</string>
+    <string name="export_ok_msg">Đã ghi %1$d tệp vào thư mục values-vi/. Dùng MT Manager (hoặc trình quản lý tệp) copy thư mục này vào res/ của APK rồi đóng gói lại.</string>
+    <string name="export_fallback_title">Xuất vào bộ nhớ ứng dụng</string>
+    <string name="export_fallback_msg">Không ghi được vào thư mục đã chọn. Đã lưu %1$d tệp vào Android/data/com.zai.apktranslator/files/values-vi/ — dùng MT Manager để lấy.</string>
+    <string name="done_title">Hoàn tất dịch</string>
+    <string name="done_msg">Đã dịch xong %1$d chuỗi (lỗi: %2$d).\n\nBấm “Xuất thư mục values-vi/” để ghi kết quả ra bộ nhớ.</string>
+    <string name="done_msg_failed_fmt">Đã dịch xong %1$d chuỗi.\n\n⚠ Còn %2$d chuỗi chưa dịch được — app đã giữ bản gốc và KHÔNG lưu tiến độ cho các chuỗi này. Chỉ cần quay lại màn hình chính rồi bấm “Bắt đầu dịch” là app sẽ tự thử lại đúng những chuỗi đó (ML Kit đôi lúc hic ngắn hạn, thử lại thường thành công).</string>
+    <string name="done_msg_null_fmt">Đã dịch xong %1$d chuỗi (lỗi: %2$d).\n\nLưu ý: máy dịch ML Kit đã trả về %3$d kết quả bất thường (chuỗi “null”) — app đã tự bỏ qua và giữ bản gốc nên không làm hỏng tệp. Nếu hầu hết chuỗi không được dịch, module dịch của Google Play Services trên máy bạn đang lỗi: hãy cập nhật Google Play Services trên Play Store rồi bấm “Tiếp tục” để dịch tiếp phần còn lại.</string>
+    <string name="confirm_clear">Xóa toàn bộ tiến độ đã lưu? Mọi chuỗi đã dịch sẽ phải dịch lại.</string>
+    <string name="confirm_stop">Dừng dịch bây giờ? Tiến độ hiện tại sẽ được lưu và có thể dịch tiếp sau.</string>
+    <string name="qa_log_fmt">QA: %1$d chuỗi cần soát (%2$d giữ bản gốc) — %3$s</string>
+    <string name="qa_rejected_note_fmt">\n\n⚠ Cổng QA giữ bản gốc cho %1$d chuỗi vi phạm bất biến (placeholder/thẻ/XML sai) — chi tiết trong tệp qa-report.tsv để soát và sửa tay.</string>
+    <string name="yes">Đồng ý</string>
+    <string name="cancel">Hủy</string>
+
+    <!-- ================= v2.0.0 — Dich truc tiep file APK ================= -->
+    <string name="apk_pick_title">Dịch trực tiếp file APK</string>
+    <string name="apk_pick_desc">Chọn 1 file APK — app tự quét toàn bộ chuỗi (resources.arsc: strings / string-array / plurals + chuỗi literal trong XML giao diện), dịch rồi đóng gói, ký lại thành APK cài được ngay. Không cần giải nén hay dùng NP Manager.</string>
+    <string name="apk_pick_btn">Chọn file APK</string>
+    <string name="apk_no_file">Chưa chọn file APK.</string>
+    <string name="apk_copying">Đang sao chép APK vào vùng làm việc…</string>
+    <string name="apk_scanning">Đang quét chuỗi trong APK…</string>
+    <string name="apk_info_fmt">Tên gói: %1$s • Phiên bản: %2$s • minSdk: %3$d\nTên hiển thị: %4$s</string>
+    <string name="apk_scan_result_fmt">strings: %1$d • mảng/plurals: %2$d • XML giao diện: %3$d • assets: %4$d — tổng %5$d chuỗi sẽ dịch</string>
+    <string name="apk_scan_note">Chỉ dịch cấu hình mặc định (mọi ngôn ngữ dùng chung) — các config ngôn ngữ sẵn có của APK được giữ nguyên. Chuỗi có thẻ định dạng &lt;b&gt;/&lt;i&gt; được dịch từng phần, giữ nguyên thẻ.</string>
+    <string name="apk_options_title">TÙY CHỌN QUÉT</string>
+    <string name="apk_opt_binary_xml">Dịch chuỗi trong XML giao diện (layout/menu/preferences — nằm ngoài arsc)</string>
+    <string name="apk_opt_assets_xml">Dịch XML thuần trong thư mục assets/ (thử nghiệm — nên để tắt)</string>
+    <string name="apk_start">Bắt đầu dịch APK</string>
+    <string name="apk_no_translatable">Không tìm thấy chuỗi nào cần dịch trong APK này (hoặc đã dịch hết — các bản dịch cũ được tái sử dụng).</string>
+    <string name="apk_ready_fmt">Sẵn sàng: %1$d chuỗi cần dịch (đã dịch trước sẽ được bỏ qua).</string>
+    <string name="apk_applying">Đang ghi bản dịch vào APK…</string>
+    <string name="apk_applied_fmt">Đã ghi: %1$d giá trị arsc • %2$d vị trí XML • %3$d vị trí assets</string>
+    <string name="apk_building">Đang đóng gói APK (align chuẩn Android)…</string>
+    <string name="apk_signing">Đang ký lại APK (v2/v3)…</string>
+    <string name="apk_done_title">Hoàn tất!</string>
+    <string name="apk_done_short">Hoàn tất! Đã dịch %1$d giá trị.</string>
+    <string name="apk_done_fmt">Đã dịch %1$d giá trị.\n\nFile APK: %2$s</string>
+    <string name="apk_done_downloads">Ngoài ra file đã được copy vào Download/ApkTranslator/.</string>
+    <string name="apk_sign_ok">APK đã được ký v2/v3 — cài đặt trực tiếp được. Lưu ý: chữ ký khác bản gốc, nếu bản gốc đang cài trên máy thì phải gỡ bản gốc trước.</string>
+    <string name="apk_sign_fail_fmt">Ký thất bại (%1$s). File APK CHƯA KÝ vẫn được lưu — bạn có thể ký bằng NP Manager/MT Manager rồi cài.</string>
+    <string name="apk_share">Chia sẻ APK</string>
+    <string name="apk_install">Cài APK đã dịch</string>
+    <string name="apk_build_again">Đóng gói lại APK</string>
+
+    <!-- ================= v2.1.0 — Trình ghi log ================= -->
+    <string name="log_btn_view">Xem log lỗi</string>
+    <string name="log_viewer_title">Log lỗi của app</string>
+    <string name="log_empty">Log đang trống — chưa có lỗi nào được ghi.</string>
+    <string name="log_share">Gửi log</string>
+    <string name="log_clear">Xóa log</string>
+    <string name="log_clear_confirm">Xóa toàn bộ nội dung log đã ghi?</string>
+    <string name="log_cleared">Đã xóa log.</string>
+
+    <!-- ================= v2.1.1 — Log viewer kiểu terminal tối ================= -->
+    <string name="log_stats_fmt">Log — %1$d dòng • %2$d cảnh báo • %3$d lỗi</string>
+    <string name="log_filter_all">Tất cả</string>
+    <string name="log_filter_warn">Cảnh báo +</string>
+    <string name="log_filter_error">Chỉ lỗi</string>
+</resources>
