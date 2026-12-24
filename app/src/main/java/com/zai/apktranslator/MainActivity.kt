@@ -89,6 +89,7 @@ class MainActivity : AppCompatActivity() {
         chkRetranslate = findViewById(R.id.chkRetranslate)
         val btnPick = findViewById<Button>(R.id.btnPick)
         val btnClear = findViewById<Button>(R.id.btnClear)
+        val btnApkMode = findViewById<Button>(R.id.btnApkMode)
 
         val labels = LANGS.map { it.first }
         spinnerLang.adapter = ArrayAdapter(this, android.R.layout.simple_spinner_dropdown_item, labels)
@@ -115,6 +116,8 @@ class MainActivity : AppCompatActivity() {
         btnPick.setOnClickListener { openTree.launch(null) }
         btnStart.setOnClickListener { startTranslation() }
         btnClear.setOnClickListener { confirmClear() }
+        // v2.0.0: vao che do DICH TRUC TIEP FILE APK (khong can giai nen)
+        btnApkMode.setOnClickListener { openApkMode() }
 
         // Khoi phuc thu muc da chon lan truoc (neu van con quyen).
         // Viec quet tep se duoc onResume() thuc hien.
@@ -122,6 +125,14 @@ class MainActivity : AppCompatActivity() {
         if (saved != null) {
             runCatching { pickedUri = Uri.parse(saved) }
         }
+    }
+
+    /** v2.0.0: mo man hinh dich truc tiep APK, truyen nguong nguon da chon. */
+    private fun openApkMode() {
+        val intent = Intent(this, ApkModeActivity::class.java)
+            .putExtra("lang", LANGS[spinnerLang.selectedItemPosition].second)
+            .putExtra("retranslate", chkRetranslate.isChecked)
+        startActivity(intent)
     }
 
     private fun onFolderPicked(uri: Uri) {
