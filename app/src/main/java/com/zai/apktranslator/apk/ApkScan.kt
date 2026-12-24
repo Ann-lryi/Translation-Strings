@@ -1,7 +1,7 @@
 package com.zai.apktranslator.apk
 
 import com.reandroid.apk.ApkModule
-import com.reandroid.arsc.chunk.PackageBlock
+import com.reandroid.arsc.chunk.TableBlock
 import com.reandroid.arsc.chunk.TypeBlock
 import com.reandroid.arsc.chunk.xml.ResXmlAttribute
 import com.reandroid.arsc.chunk.xml.ResXmlElement
@@ -106,7 +106,12 @@ object ApkScanner {
         val assetTargets = LinkedHashMap<String, MutableList<XmlTextTarget>>()
         val stats = HashMap<String, Int>()
 
-        collectArsc(apkModule, alias, units, appliers, stats)
+        val table = runCatching { apkModule.getTableBlock() }.getOrNull()
+        if (table == null) {
+            AppLog.w("Scan", "Không đọc được resources.arsc — bỏ qua toàn bộ chuỗi arsc")
+        } else {
+            collectArsc(table, alias, units, appliers, stats)
+        }
 
         if (includeBinaryXml) {
             val paths = ArrayList<String>()
@@ -147,17 +152,14 @@ object ApkScanner {
     // ------------------------------------------------------------------
     // 1. resources.arsc
     // ------------------------------------------------------------------
-    private fun collectArsc(
-        apkModule: ApkModule,
+    // internal: test JVM goi truc tiep voi TableBlock dung (ApkScanArscTest).
+    internal fun collectArsc(
+        table: TableBlock,
         alias: String,
         units: MutableList<TranslatableUnit>,
         appliers: MutableMap<String, MutableList<(String) -> Unit>>,
         stats: HashMap<String, Int>
     ) {
-        val table = runCatching { apkModule.getTableBlock() }.getOrNull() ?: run {
-            AppLog.w("Scan", "Không đọc được resources.arsc — bỏ qua toàn bộ chuỗi arsc")
-            return
-        }
         // Bo qua framework (android: id=1 va cac framework da nap de resolve).
         val frameworkIds = HashSet<Int>()
         runCatching {
@@ -168,24 +170,33 @@ object ApkScanner {
 
         val pkgItr = runCatching { table.getPackages() }.getOrNull() ?: return
         while (pkgItr.hasNext()) {
-            val pkg = pkgItr.next() as PackageBlock
+            val pkg = pkgItr.next()
             val pkgId = runCatching { pkg.getId() }.getOrDefault(0)
             if (pkgId == 1 || pkgId in frameworkIds) continue
 
-            val typeItr = runCatching { pkg.getTypes() }.getOrNull() ?: continue
-            while (typeItr.hasNext()) {
-                val tb = typeItr.next() as TypeBlock
-                val typeName = runCatching { tb.getTypeName() }.getOrNull() ?: continue
-                val qualifiers = runCatching { tb.getQualifiers() }.getOrNull() ?: ""
-                if (qualifiers.isNotEmpty()) {
-                    // Config ngon ngu khac khong dich — tranh dich de quy / trung lap
-                    stats["skip_config"] = (stats["skip_config"] ?: 0) + 1
-                    continue
-                }
-                when (typeName) {
-                    "string" -> collectStrings(pkgId, alias, tb, units, appliers, stats)
-                    "array" -> collectBags(pkgId, alias, tb, units, appliers, stats, plural = false)
-                    "plurals" -> collectBags(pkgId, alias, tb, units, appliers, stats, plural = true)
+            // ARSCLib 1.4.0: PackageBlock.getTypes() tra ve Iterator<ResourceType>
+            // (model wrapper, khong phai chunk TypeBlock) — cast `as TypeBlock`
+            // o v2.1.1 nem ClassCastException cho moi APK (phat hien qua
+            // Appteka_24.0.apk, ApkScan.kt:177). Di dung API chunk:
+            // getSpecTypePairs() -> getTypeBlocks() -> TypeBlock that.
+            val specItr = runCatching { pkg.getSpecTypePairs() }.getOrNull() ?: continue
+            while (specItr.hasNext()) {
+                val spec = specItr.next()
+                val tbItr = runCatching { spec.getTypeBlocks() }.getOrNull() ?: continue
+                while (tbItr.hasNext()) {
+                    val tb = tbItr.next()
+                    val typeName = runCatching { tb.getTypeName() }.getOrNull() ?: continue
+                    val qualifiers = runCatching { tb.getQualifiers() }.getOrNull() ?: ""
+                    if (qualifiers.isNotEmpty()) {
+                        // Config ngon ngu khac khong dich — tranh dich de quy / trung lap
+                        stats["skip_config"] = (stats["skip_config"] ?: 0) + 1
+                        continue
+                    }
+                    when (typeName) {
+                        "string" -> collectStrings(pkgId, alias, tb, units, appliers, stats)
+                        "array" -> collectBags(pkgId, alias, tb, units, appliers, stats, plural = false)
+                        "plurals" -> collectBags(pkgId, alias, tb, units, appliers, stats, plural = true)
+                    }
                 }
             }
         }
