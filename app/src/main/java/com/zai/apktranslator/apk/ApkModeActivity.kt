@@ -1,0 +1,699 @@
+package com.zai.apktranslator
+
+import android.content.Intent
+import android.net.Uri
+import android.os.Bundle
+import android.view.WindowManager
+import android.widget.Button
+import android.widget.TextView
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.appcompat.app.AlertDialog
+import androidx.appcompat.app.AppCompatActivity
+import androidx.lifecycle.lifecycleScope
+import androidx.recyclerview.widget.LinearLayoutManager
+import androidx.recyclerview.widget.RecyclerView
+import com.google.android.material.materialswitch.MaterialSwitch
+import com.google.android.material.progressindicator.LinearProgressIndicator
+import com.reandroid.apk.ApkModule
+import com.zai.apktranslator.apk.ApkOutput
+import com.zai.apktranslator.apk.ApkScanPlan
+import com.zai.apktranslator.apk.ApkScanner
+import com.zai.apktranslator.apk.ApkSignerUtil
+import com.zai.apktranslator.apk.ApkWriter
+import com.zai.apktranslator.core.TranslatableUnit
+import com.zai.apktranslator.qa.QaReport
+import com.zai.apktranslator.store.CheckpointStore
+import com.zai.apktranslator.translate.Cjk
+import com.zai.apktranslator.translate.MaskPolicy
+import com.zai.apktranslator.translate.MaskStyle
+import com.zai.apktranslator.translate.MlKitTranslator
+import com.zai.apktranslator.translate.TranslationEngine
+import com.zai.apktranslator.ui.LogAdapter
+import com.zai.apktranslator.ui.LogEntry
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.io.File
+import java.util.concurrent.ConcurrentLinkedQueue
+import java.util.concurrent.atomic.AtomicInteger
+
+/**
+ * Man hinh DICH TRUC TIEP FILE APK (v2.0.0):
+ *
+ *  Nguoi dung chi can chon 1 file APK — app tu:
+ *   1. Sao chep APK vao vung lam viec, mo bang ARSCLib;
+ *   2. Quet toan bo chuoi dich duoc: resources.arsc (strings / string-array /
+ *      plurals), chuoi literal trong binary XML (layout/menu/xml — NGOAI
+ *      arsc), XML thuan trong assets (tuy chon);
+ *   3. Dich hang loat qua cung bo may v1.8.0 (mat na placeholder, cong QA,
+ *      router Trung, checkpoint dich tiep);
+ *   4. Ghi ngan nguoc ban dich vao dung vi tri, dong goi + ky lai APK
+ *      (apksig v2/v3) — KET QUA LA APK CAI DUOC NGAY, khong con buoc NP
+ *      Manager tu dong goi lai (nguyen nhan SAVE_TARGET_MISSING da bi loai
+ *      bo tu quy trinh).
+ */
+class ApkModeActivity : AppCompatActivity() {
+
+    companion object {
+        private const val STATE_IDLE = 0
+        private const val STATE_PREPARING = 1
+        private const val STATE_READY = 2
+        private const val STATE_RUNNING = 3
+        private const val STATE_PAUSED = 4
+        private const val STATE_STOPPED = 5
+        private const val STATE_BUILDING = 6
+        private const val STATE_DONE = 7
+        private const val WORKERS = 4
+        private const val UI_TICK_MS = 200L
+        private const val MAX_LOG_ROWS = 120
+        private const val MAX_LOG_DRAIN_PER_TICK = 40
+    }
+
+    private lateinit var checkpoint: CheckpointStore
+    private lateinit var txtStatus: TextView
+    private lateinit var txtProgress: TextView
+    private lateinit var txtCurrent: TextView
+    private lateinit var txtStatDone: TextView
+    private lateinit var txtStatFail: TextView
+    private lateinit var txtStatKept: TextView
+    private lateinit var txtApkInfo: TextView
+    private lateinit var txtScanSummary: TextView
+    private lateinit var progressBar: LinearProgressIndicator
+    private lateinit var btnPick: Button
+    private lateinit var btnStart: Button
+    private lateinit var btnPause: Button
+    private lateinit var btnStop: Button
+    private lateinit var btnBuild: Button
+    private lateinit var btnShare: Button
+    private lateinit var btnInstall: Button
+    private lateinit var chkBinaryXml: MaterialSwitch
+    private lateinit var chkAssetsXml: MaterialSwitch
+    private lateinit var logAdapter: LogAdapter
+
+    private var sourceLang: String = "en"
+    private var retranslate = false
+
+    @Volatile private var paused = false
+    private var state = STATE_IDLE
+    private var jobRunning: Job? = null
+    private var tickJob: Job? = null
+
+    // Module arsc con song trong bo nho cho den khi dong goi
+    private var apkModule: ApkModule? = null
+    private var plan: ApkScanPlan? = null
+    private var apkWorkFile: File? = null
+    private var apkDisplayName: String = "app.apk"
+    private var lastResultFile: File? = null
+    private var lastResultSigned: Boolean = false
+
+    private val sharedMaskPolicy = MaskPolicy(listOf(MaskStyle.BRACE, MaskStyle.BRACKET_HASH))
+
+    private var totalUnits = 0
+    private var baselineDone = 0
+    private var startTime = 0L
+
+    private val doneCount = AtomicInteger(0)
+    private val failCount = AtomicInteger(0)
+    private val keptCount = AtomicInteger(0)
+    @Volatile private var currentPreview: String = ""
+
+    private val pendingLogs = ConcurrentLinkedQueue<LogEntry>()
+
+    private val bgScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
+    private val openApk =
+        registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+            if (uri != null) onApkPicked(uri)
+        }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        setContentView(R.layout.activity_apk_mode)
+        window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+
+        checkpoint = CheckpointStore(this)
+
+        txtStatus = findViewById(R.id.txtStatus)
+        txtProgress = findViewById(R.id.txtProgress)
+        txtCurrent = findViewById(R.id.txtCurrent)
+        txtStatDone = findViewById(R.id.txtStatDone)
+        txtStatFail = findViewById(R.id.txtStatFail)
+        txtStatKept = findViewById(R.id.txtStatKept)
+        txtApkInfo = findViewById(R.id.txtApkInfo)
+        txtScanSummary = findViewById(R.id.txtScanSummary)
+        progressBar = findViewById(R.id.progressBar)
+        btnPick = findViewById(R.id.btnPickApk)
+        btnStart = findViewById(R.id.btnStartApk)
+        btnPause = findViewById(R.id.btnPause)
+        btnStop = findViewById(R.id.btnStop)
+        btnBuild = findViewById(R.id.btnBuildApk)
+        btnShare = findViewById(R.id.btnShareApk)
+        btnInstall = findViewById(R.id.btnInstallApk)
+        chkBinaryXml = findViewById(R.id.chkBinaryXml)
+        chkAssetsXml = findViewById(R.id.chkAssetsXml)
+
+        sourceLang = intent.getStringExtra("lang") ?: "en"
+        retranslate = intent.getBooleanExtra("retranslate", false)
+
+        logAdapter = LogAdapter()
+        val rv = findViewById<RecyclerView>(R.id.logList)
+        rv.layoutManager = LinearLayoutManager(this)
+        rv.adapter = logAdapter
+
+        btnPick.setOnClickListener { pickApk() }
+        btnStart.setOnClickListener { startTranslation() }
+        btnPause.setOnClickListener { onToggleRun() }
+        btnStop.setOnClickListener { onStopClicked() }
+        btnBuild.setOnClickListener { buildApk() }
+        btnShare.setOnClickListener { shareResult() }
+        btnInstall.setOnClickListener { installResult() }
+
+        updateButtons()
+        startTick()
+    }
+
+    private fun pickApk() {
+        openApk.launch(arrayOf("application/vnd.android.package-archive", "application/octet-stream"))
+    }
+
+    // ------------------------------------------------------------------
+    // Pha 1: sao chep + quet
+    // ------------------------------------------------------------------
+    private fun onApkPicked(uri: Uri) {
+        state = STATE_PREPARING
+        updateButtons()
+        txtStatus.text = getString(R.string.apk_copying)
+        txtApkInfo.text = ""
+        txtScanSummary.text = ""
+        progressBar.isIndeterminate = true
+
+        jobRunning?.cancel()
+        jobRunning = lifecycleScope.launch {
+            try {
+                runPrepare(uri)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                onPipelineError(e)
+            }
+        }
+    }
+
+    private suspend fun runPrepare(uri: Uri) {
+        val work = withContext(Dispatchers.IO) {
+            val dir = ApkOutput.workDir(this@ApkModeActivity)
+            dir.listFiles()?.forEach { it.delete() }
+            val name = queryDisplayName(uri) ?: "app.apk"
+            apkDisplayName = name
+            val target = File(dir, "input.apk")
+            contentResolver.openInputStream(uri)?.use { input ->
+                target.outputStream().use { output -> input.copyTo(output) }
+            } ?: throw IllegalStateException("Khong doc duoc tep da chon")
+            target
+        }
+        apkWorkFile = work
+
+        txtStatus.text = getString(R.string.apk_scanning)
+        val includeBinaryXml = chkBinaryXml.isChecked
+        val includeAssetsXml = chkAssetsXml.isChecked
+        val module = withContext(Dispatchers.IO) { ApkModule.loadApkFile(work) }
+        val scanned = withContext(Dispatchers.IO) {
+            ApkScanner.scan(module, apkDisplayName, work, includeBinaryXml, includeAssetsXml)
+        }
+        apkModule = module
+        plan = scanned
+
+        val s = scanned.stats
+        withContext(Dispatchers.Main) {
+            txtApkInfo.text = getString(
+                R.string.apk_info_fmt,
+                scanned.info.packageName,
+                scanned.info.versionName,
+                scanned.info.minSdk,
+                scanned.info.appLabel
+            )
+            txtScanSummary.text = getString(
+                R.string.apk_scan_result_fmt,
+                s["strings"] ?: 0,
+                (s["arrays"] ?: 0) + (s["plurals"] ?: 0),
+                s["xml"] ?: 0,
+                s["assets"] ?: 0,
+                scanned.translatableCount
+            )
+        }
+
+        // Nap tien do da luu (dich tiep giua cac lan chay / sau nang cap)
+        withContext(Dispatchers.IO) { checkpoint.load() }
+
+        if (scanned.translatableCount == 0) {
+            state = STATE_STOPPED
+            updateButtons()
+            txtStatus.text = getString(R.string.apk_no_translatable)
+            return
+        }
+        state = STATE_READY
+        updateButtons()
+        txtStatus.text = getString(R.string.apk_ready_fmt, scanned.translatableCount)
+    }
+
+    private fun queryDisplayName(uri: Uri): String? = runCatching {
+        contentResolver.query(
+            uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null
+        )?.use { c -> if (c.moveToFirst()) c.getString(0) else null }
+    }.getOrNull()
+
+    // ------------------------------------------------------------------
+    // Pha 2: dich — dung dung kieu worker/channel/sweep cua TranslationActivity
+    // ------------------------------------------------------------------
+    private fun startTranslation() {
+        val p = plan ?: return
+        paused = false
+        state = STATE_RUNNING
+        updateButtons()
+        txtStatus.text = getString(R.string.checking_model)
+        progressBar.isIndeterminate = true
+
+        jobRunning?.cancel()
+        jobRunning = lifecycleScope.launch {
+            try {
+                runTranslation(p)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                onPipelineError(e)
+            }
+        }
+    }
+
+    private suspend fun runTranslation(p: ApkScanPlan) {
+        val shared = MlKitTranslator(sourceLang)
+        try {
+            withContext(Dispatchers.IO) { shared.ensureModels() }
+
+            // Bo dich zh cho router Trung (D22) khi tap chuoi co chu Han
+            if (p.units.any { Cjk.hasIdeograph(it.originalBody) }) {
+                val zhProbe = MlKitTranslator("zh")
+                try {
+                    withContext(Dispatchers.IO) { zhProbe.ensureModels() }
+                } finally {
+                    zhProbe.close()
+                }
+            }
+
+            runWorkers(p)
+            withContext(Dispatchers.IO) { checkpoint.flush() }
+        } finally {
+            shared.close()
+        }
+        buildApk()
+    }
+
+    private suspend fun runWorkers(p: ApkScanPlan) {
+        val report = QaReport()
+
+        totalUnits = p.translatableCount
+        progressBar.isIndeterminate = false
+        progressBar.max = 100
+        startTime = System.currentTimeMillis()
+        doneCount.set(0)
+        failCount.set(0)
+        keptCount.set(0)
+        MlKitTranslator.totalResults.set(0)
+        MlKitTranslator.suspiciousResults.set(0)
+
+        val jobs = ArrayList<TranslatableUnit>()
+        var base = 0
+        for (u in p.units) {
+            if (!u.translatable) continue
+            val saved = checkpoint.get(u.checkpointKey)
+            if (!retranslate && saved != null) {
+                base++
+            } else {
+                jobs.add(u)
+            }
+        }
+        baselineDone = base
+        doneCount.set(base)
+
+        val chan = Channel<TranslatableUnit>(Channel.UNLIMITED)
+        val failedUnits = ConcurrentLinkedQueue<TranslatableUnit>()
+        coroutineScope {
+            launch {
+                for (u in jobs) chan.send(u)
+                chan.close()
+            }
+            repeat(WORKERS) {
+                launch(Dispatchers.IO) {
+                    val translator = MlKitTranslator(sourceLang)
+                    val zhTranslator = MlKitTranslator("zh")
+                    val engine = TranslationEngine(
+                        translator,
+                        maskPolicy = sharedMaskPolicy,
+                        qaSink = report,
+                        zhTranslator = zhTranslator
+                    )
+                    try {
+                        for (u in chan) {
+                            while (paused && coroutineContext.isActive) delay(150)
+                            if (!coroutineContext.isActive) break
+
+                            val res = runCatching { engine.translateUnit(u) }
+                            val ok = res.getOrNull()
+                            when {
+                                res.isSuccess && ok == null -> {
+                                    checkpoint.put(u.checkpointKey, u.originalBody)
+                                    keptCount.incrementAndGet()
+                                }
+                                res.isSuccess -> {
+                                    checkpoint.put(u.checkpointKey, ok!!)
+                                    pendingLogs.add(LogEntry(prev(u.originalBody), prev(ok), false))
+                                }
+                                else -> {
+                                    failCount.incrementAndGet()
+                                    failedUnits.add(u)
+                                    pendingLogs.add(
+                                        LogEntry(prev(u.originalBody), prev(u.originalBody) + " " + getString(R.string.log_fail), true)
+                                    )
+                                }
+                            }
+                            doneCount.incrementAndGet()
+                            currentPreview = prev(u.originalBody)
+                        }
+                    } finally {
+                        translator.close()
+                        zhTranslator.close()
+                    }
+                }
+            }
+        }
+
+        // Luot sweep thu lai chuoi loi 1 lan voi client moi
+        val toRetry = failedUnits.toList()
+        if (toRetry.isNotEmpty()) {
+            pendingLogs.add(LogEntry("•", getString(R.string.retry_sweep_fmt, toRetry.size), true))
+            val chan2 = Channel<TranslatableUnit>(Channel.UNLIMITED)
+            coroutineScope {
+                launch {
+                    for (u in toRetry) chan2.send(u)
+                    chan2.close()
+                }
+                repeat(WORKERS) {
+                    launch(Dispatchers.IO) {
+                        val translator = MlKitTranslator(sourceLang)
+                        val zhTranslator = MlKitTranslator("zh")
+                        val engine = TranslationEngine(
+                            translator,
+                            maskPolicy = sharedMaskPolicy,
+                            qaSink = report,
+                            zhTranslator = zhTranslator
+                        )
+                        try {
+                            for (u in chan2) {
+                                val res = runCatching { engine.translateUnit(u) }
+                                val ok = res.getOrNull()
+                                if (res.isSuccess && ok != null) {
+                                    checkpoint.put(u.checkpointKey, ok)
+                                    failCount.decrementAndGet()
+                                    pendingLogs.add(LogEntry(prev(u.originalBody), prev(ok), false))
+                                }
+                            }
+                        } finally {
+                            translator.close()
+                            zhTranslator.close()
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    // ------------------------------------------------------------------
+    // Pha 3: dong goi + ky + luu
+    // ------------------------------------------------------------------
+    private fun buildApk() {
+        val module = apkModule ?: return
+        val p = plan ?: return
+        state = STATE_BUILDING
+        updateButtons()
+        txtStatus.text = getString(R.string.apk_building)
+        progressBar.isIndeterminate = false
+
+        jobRunning?.cancel()
+        jobRunning = lifecycleScope.launch {
+            try {
+                runBuild(module, p)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                onPipelineError(e)
+            }
+        }
+    }
+
+    private suspend fun runBuild(module: ApkModule, p: ApkScanPlan) {
+        withContext(Dispatchers.IO) { checkpoint.flush() }
+
+        txtStatus.text = getString(R.string.apk_applying)
+        val applied = withContext(Dispatchers.IO) {
+            ApkWriter.applyTranslations(module, p, checkpoint)
+        }
+        pendingLogs.add(
+            LogEntry(
+                "•",
+                getString(R.string.apk_applied_fmt, applied.arsc, applied.xml, applied.assets),
+                false
+            )
+        )
+
+        val outUnsigned = withContext(Dispatchers.IO) {
+            val f = File(ApkOutput.workDir(this@ApkModeActivity), "build_unsigned.apk")
+            f.delete()
+            ApkWriter.writeApk(module, f) { path ->
+                currentPreview = path
+            }
+            f
+        }
+
+        txtStatus.text = getString(R.string.apk_signing)
+        val signed = withContext(Dispatchers.IO) {
+            runCatching {
+                val outSigned = File(ApkOutput.workDir(this@ApkModeActivity), "build_signed.apk")
+                outSigned.delete()
+                ApkSignerUtil.sign(outUnsigned, outSigned, p.info.minSdk)
+                outSigned
+            }.getOrNull()
+        }
+        val resultFile = signed ?: outUnsigned
+        val resultName = ApkOutput.outputName(apkDisplayName, signed != null)
+        val finalFile = withContext(Dispatchers.IO) {
+            val dest = File(ApkOutput.resultDir(this@ApkModeActivity), resultName)
+            if (dest.exists()) dest.delete()
+            resultFile.copyTo(dest, overwrite = true)
+            dest
+        }
+        lastResultFile = finalFile
+        lastResultSigned = signed != null
+
+        withContext(Dispatchers.IO) {
+            ApkOutput.copyToDownloads(this@ApkModeActivity, finalFile)
+        }
+
+        state = STATE_DONE
+        updateButtons()
+        txtStatus.text = getString(R.string.apk_done_short, doneCount.get())
+        val dlNote = if (android.os.Build.VERSION.SDK_INT >= 29)
+            getString(R.string.apk_done_downloads) else ""
+        AlertDialog.Builder(this)
+            .setTitle(R.string.apk_done_title)
+            .setMessage(
+                getString(R.string.apk_done_fmt, applied.arsc + applied.xml + applied.assets, finalFile.name) +
+                        "\n\n" +
+                        (if (signed != null) getString(R.string.apk_sign_ok) else getString(R.string.apk_sign_fail_fmt, "?")) +
+                        dlNote
+            )
+            .setPositiveButton(android.R.string.ok, null)
+            .show()
+    }
+
+    private fun shareResult() {
+        val f = lastResultFile ?: return
+        runCatching {
+            startActivity(Intent.createChooser(ApkOutput.shareIntent(this, f), getString(R.string.apk_share)))
+        }
+    }
+
+    private fun installResult() {
+        val f = lastResultFile ?: return
+        runCatching {
+            startActivity(ApkOutput.installIntent(this, f))
+        }.onFailure {
+            AlertDialog.Builder(this)
+                .setTitle(R.string.error_title)
+                .setMessage(it.message ?: "?")
+                .setPositiveButton(android.R.string.ok, null)
+                .show()
+        }
+    }
+
+    // ------------------------------------------------------------------
+    // Dieu khien + UI tick
+    // ------------------------------------------------------------------
+    private fun onToggleRun() {
+        when (state) {
+            STATE_RUNNING -> {
+                paused = true
+                flushCheckpointAsync()
+                state = STATE_PAUSED
+                txtStatus.text = getString(R.string.paused)
+            }
+            STATE_PAUSED -> {
+                paused = false
+                state = STATE_RUNNING
+            }
+            else -> startTranslation()
+        }
+        updateButtons()
+    }
+
+    private fun onStopClicked() {
+        AlertDialog.Builder(this)
+            .setMessage(R.string.confirm_stop)
+            .setPositiveButton(R.string.yes) { _, _ ->
+                jobRunning?.cancel()
+                flushCheckpointAsync()
+                paused = false
+                state = STATE_STOPPED
+                txtStatus.text = getString(R.string.stopped)
+                updateButtons()
+            }
+            .setNegativeButton(R.string.cancel, null)
+            .show()
+    }
+
+    private fun onPipelineError(e: Exception) {
+        state = STATE_STOPPED
+        updateButtons()
+        val msg = e.message ?: e.javaClass.simpleName
+        txtStatus.text = getString(R.string.error_msg_fmt, msg)
+        AlertDialog.Builder(this)
+            .setTitle(R.string.error_title)
+            .setMessage(getString(R.string.error_msg_fmt, msg))
+            .setPositiveButton(android.R.string.ok, null)
+            .show()
+    }
+
+    private fun flushCheckpointAsync() {
+        bgScope.launch { runCatching { checkpoint.flush() } }
+    }
+
+    private fun startTick() {
+        tickJob?.cancel()
+        tickJob = lifecycleScope.launch {
+            while (isActive) {
+                delay(UI_TICK_MS)
+                if (state == STATE_RUNNING || state == STATE_PAUSED) refreshProgressUi()
+                drainLogs()
+            }
+        }
+    }
+
+    private fun drainLogs() {
+        if (pendingLogs.isEmpty()) return
+        val current = ArrayList(logAdapter.currentList)
+        var added = 0
+        while (added < MAX_LOG_DRAIN_PER_TICK) {
+            val e = pendingLogs.poll() ?: break
+            current.add(e)
+            added++
+        }
+        while (current.size > MAX_LOG_ROWS) current.removeAt(0)
+        logAdapter.submitList(current)
+    }
+
+    private fun refreshProgressUi() {
+        val done = doneCount.get()
+        val failed = failCount.get()
+        val kept = keptCount.get()
+        val pct = if (totalUnits > 0) done * 100 / totalUnits else 0
+        progressBar.setProgressCompat(pct, true)
+
+        val elapsedMs = System.currentTimeMillis() - startTime
+        val translatedNow = (done - baselineDone).coerceAtLeast(0)
+        val rate = if (elapsedMs > 8000) translatedNow * 60000 / elapsedMs else -1
+        val eta: String = if (rate > 0) {
+            val remainMin = (totalUnits - done) / rate.toFloat()
+            formatDuration(remainMin)
+        } else "…"
+        val rateText = if (rate > 0) rate.toString() else "…"
+        txtProgress.text = getString(R.string.progress_fmt, done, totalUnits, pct, rateText, eta)
+        txtStatDone.text = getString(R.string.stat_done_fmt, done)
+        txtStatFail.text = getString(R.string.stat_fail_fmt, failed)
+        txtStatKept.text = getString(R.string.stat_kept_fmt, kept)
+        txtCurrent.text = currentPreview
+    }
+
+    private fun formatDuration(minutes: Float): String {
+        return when {
+            minutes < 1f -> getString(R.string.eta_under_1m)
+            minutes < 60f -> getString(R.string.eta_minutes, minutes.roundToIntCompat())
+            else -> getString(R.string.eta_hours, (minutes / 60).toInt(), (minutes % 60).roundToIntCompat())
+        }
+    }
+
+    private fun Float.roundToIntCompat(): Int = kotlin.math.round(this).toInt()
+
+    private fun prev(s: String): String = s.replace('\n', ' ').trim().take(90)
+
+    private fun updateButtons() {
+        btnStart.isEnabled = state == STATE_READY
+        when (state) {
+            STATE_RUNNING -> {
+                btnPause.text = getString(R.string.pause)
+                btnPause.visibility = Button.VISIBLE
+                btnStop.visibility = Button.VISIBLE
+            }
+            STATE_PAUSED, STATE_STOPPED, STATE_IDLE, STATE_READY -> {
+                btnPause.text = getString(R.string.resume)
+                btnPause.visibility = if (state == STATE_PAUSED) Button.VISIBLE else Button.GONE
+                btnStop.visibility = Button.GONE
+            }
+            STATE_PREPARING, STATE_BUILDING -> {
+                btnPause.visibility = Button.GONE
+                btnStop.visibility = Button.GONE
+            }
+            STATE_DONE -> {
+                btnPause.visibility = Button.GONE
+                btnStop.visibility = Button.GONE
+            }
+        }
+        val canBuild = plan != null && (state == STATE_DONE || state == STATE_STOPPED || state == STATE_PAUSED)
+        btnBuild.visibility = if (canBuild) Button.VISIBLE else Button.GONE
+        val showResult = state == STATE_DONE && lastResultFile != null
+        btnShare.visibility = if (showResult) Button.VISIBLE else Button.GONE
+        btnInstall.visibility = if (showResult && lastResultSigned) Button.VISIBLE else Button.GONE
+    }
+
+    override fun onPause() {
+        super.onPause()
+        flushCheckpointAsync()
+    }
+
+    override fun onDestroy() {
+        super.onDestroy()
+        tickJob?.cancel()
+        jobRunning?.cancel()
+        flushCheckpointAsync()
+        bgScope.cancel()
+        runCatching { apkModule?.destroy() }
+        apkModule = null
+    }
+}
