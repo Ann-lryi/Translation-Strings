@@ -215,8 +215,7 @@ object QaChecks {
         }
 
         // ---- 2c. Xuong dong RAW (v1.8.0) ---------------------------------------------
-        if (source.count { it == '\n' } != target.count { it == '
-' }) {
+        if (source.count { it == '\\n' } != target.count { it == '\\n' }) {
             warn("NEWLINE_MISMATCH", "Số xuống dòng nguồn ≠ đích")
         }
 
