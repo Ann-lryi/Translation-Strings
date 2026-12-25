@@ -177,7 +177,7 @@ object QaChecks {
             } else if (s.specs.isNotEmpty() && s.specs.all { it.index != null }) {
                 val a = s.specs.map { "${it.index}${it.conv}" }.sorted()
                 val b = t.specs.map { "${it.index}${it.conv}" }.sorted()
-                if (a != b) err("PLACEHOLDER_INDEX_MISMATCH", "Số vị trí placeholder (%1\$s…) nguồn ≠ đích")
+                if (a != b) err("PLACEHOLDER_INDEX_MISMATCH", "Số vị trí placeholder (%1\\\\$s…) nguồn ≠ đích")
             }
             val sourceUsesFormat = s.specs.isNotEmpty() || s.doubles > 0
             if (sourceUsesFormat && t.lones > 0) {
