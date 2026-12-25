@@ -1,0 +1,6 @@
+CALIBRATION PROBE - do not compile
+L2: separator-A-TWO-backslashes-\\-B-end (intended 2 backslashes above)
+L1: separator-C-ONE-backslash-\-D-end (intended 1 backslash above)
+L4: separator-E-FOUR-backslashes-\\\\\\\\-F-end (intended 4 backslashes above)
+L3: separator-G-THREE-backslashes-\\\\\-H-end (intended 3 backslashes above)
+end of probe
