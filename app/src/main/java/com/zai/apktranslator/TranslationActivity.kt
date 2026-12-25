@@ -23,6 +23,8 @@ import com.zai.apktranslator.core.TranslatableUnit
 import com.zai.apktranslator.log.AppLog
 import com.zai.apktranslator.store.CheckpointStore
 import com.zai.apktranslator.translate.Cjk
+import com.zai.apktranslator.translate.LanguageCatalog
+import com.zai.apktranslator.translate.LanguageDetector
 import com.zai.apktranslator.translate.MaskPolicy
 import com.zai.apktranslator.translate.MaskStyle
 import com.zai.apktranslator.translate.MlKitTranslator
@@ -84,6 +86,11 @@ import java.util.concurrent.atomic.AtomicInteger
  * AppLog (file logs/current.log trong bo nho rieng cua app) kem stack
  * trace — khong con truong hop loi chi hien "Co loi: ..." ma khong co
  * du lieu ky thuat de chan doan.
+ *
+ * v2.2.0 — chon cap ngon ngu tu y: nhan extra 'target' (ngon ngu dich do
+ * nguoi dung chon, mac dinh vi); quet TRUOC khi tai mo hinh de co du lieu
+ * cho AI nhan dien ngon ngu khi nguon chon 'auto'; bo dich zh chi tao khi
+ * tep co chu Han; moi client/engine truyen dung cap nguon -> dich.
  */
 class TranslationActivity : AppCompatActivity() {
 
@@ -117,6 +124,10 @@ class TranslationActivity : AppCompatActivity() {
 
     private var treeUri: Uri? = null
     private var sourceLang: String = "en"
+    // v2.2.0: ngon ngu dich do nguoi dung chon + ngon ngu nguon thuc te
+    // (khi nguon chon "auto", AI nhan dien sau khi quet tep)
+    private var targetLang: String = "vi"
+    private var effectiveSource: String = "en"
     private var retranslate = false
 
     @Volatile private var paused = false
@@ -200,10 +211,11 @@ class TranslationActivity : AppCompatActivity() {
 
         treeUri = Uri.parse(intent.getStringExtra("tree_uri") ?: "")
         sourceLang = intent.getStringExtra("lang") ?: "en"
+        targetLang = intent.getStringExtra("target") ?: "vi"
         retranslate = intent.getBooleanExtra("retranslate", false)
 
         AppLog.i("Trans", "Mở phiên dịch thư mục (nguồn=" + sourceLang +
-                ", dịch lại=" + retranslate + ")")
+                ", đích=" + targetLang + ", dịch lại=" + retranslate + ")")
 
         btnPause.setOnClickListener { onToggleRun() }
         btnStop.setOnClickListener { onStopClicked() }
@@ -347,22 +359,10 @@ class TranslationActivity : AppCompatActivity() {
         //    nghin chuoi; doc tren main thread la nguyen nhan do man hinh).
         withContext(Dispatchers.IO) { checkpoint.load() }
 
-        // 2. Mo hinh dich
-        txtStatus.text = getString(R.string.checking_model)
-        val shared = MlKitTranslator(sourceLang)
-        sharedTranslator = shared
-        val modelOk = withContext(Dispatchers.IO) { shared.ensureModels() }
-        if (!modelOk) {
-            AppLog.w("Trans", "Không tải được mô hình dịch '" + sourceLang + "' — cần mạng để tải mô hình ML Kit")
-            state = STATE_STOPPED
-            progressBar.isIndeterminate = false
-            txtStatus.text = getString(R.string.model_error)
-            updateButtons()
-            return
-        }
-
-        // 3. Danh sach tep: dung lai ket qua quet o man hinh chinh neu con
+        // 2. Danh sach tep: dung lai ket qua quet o man hinh chinh neu con
         //    (khong doc + parse lai), khong thi quet song song tren IO.
+        //    v2.2.0: quet TRUOC khi tai mo hinh — de co du lieu cho AI nhan
+        //    dien ngon ngu khi nguoi dung chon "auto".
         val uriKey = uri.toString()
         txtStatus.text = getString(R.string.parsing_files)
         files = if (ScanCache.matches(uriKey)) {
@@ -376,6 +376,39 @@ class TranslationActivity : AppCompatActivity() {
         totalUnits = files.sumOf { it.second.count { u -> u.translatable } }
         progressBar.isIndeterminate = false
         progressBar.max = 100
+
+        // v2.2.0: nguon "auto" — AI tu nhan dien ngon ngu tu mau chuoi da quet
+        if (sourceLang == LanguageCatalog.AUTO) {
+            txtStatus.text = getString(R.string.detecting_lang)
+            val samples = files.asSequence()
+                .flatMap { it.second.asSequence() }
+                .filter { it.translatable }
+                .map { it.originalBody }
+                .take(80).toList()
+            val detected = LanguageDetector().use { it.detectFromSamples(samples) }
+            effectiveSource = detected ?: LanguageCatalog.DEFAULT_SOURCE
+            AppLog.i(
+                "Trans",
+                "AI nhận diện ngôn ngữ nguồn: " + effectiveSource +
+                    (if (detected == null) " (mặc định vì không đoán được)" else "")
+            )
+        } else {
+            effectiveSource = sourceLang
+        }
+
+        // 3. Mo hinh dich (theo ngon ngu nguon thuc te + dich da chon)
+        txtStatus.text = getString(R.string.checking_model)
+        val shared = MlKitTranslator(effectiveSource, targetLang)
+        sharedTranslator = shared
+        val modelOk = withContext(Dispatchers.IO) { shared.ensureModels() }
+        if (!modelOk) {
+            AppLog.w("Trans", "Không tải được mô hình dịch '" + effectiveSource + " → " + targetLang + "' — cần mạng để tải mô hình ML Kit")
+            state = STATE_STOPPED
+            progressBar.isIndeterminate = false
+            txtStatus.text = getString(R.string.model_error)
+            updateButtons()
+            return
+        }
 
         // v1.7.0: nap tu dien nguoi dung (neu co user_glossary.tsv trong thu
         // muc nguoi dung chon). Loi cu phap tung dong khong lam hong dich —
@@ -399,7 +432,7 @@ class TranslationActivity : AppCompatActivity() {
         // Han; tai that bai khong chan quy trinh: bo dich zh van con du phong
         // tu dien offline 1303 muc.
         if (files.any { (_, us) -> us.any { Cjk.hasIdeograph(it.originalBody) } }) {
-            val zhProbe = MlKitTranslator("zh")
+            val zhProbe = MlKitTranslator("zh", targetLang)
             try {
                 withContext(Dispatchers.IO) { zhProbe.ensureModels() }
             } finally {
@@ -517,6 +550,9 @@ class TranslationActivity : AppCompatActivity() {
         doneCount.set(base)
         refreshProgressUi()
 
+        // v2.2.0: bo dich zh chi tao khi tap thuc su co chu Han (ton RAM)
+        val hasHan = files.any { (_, us) -> us.any { Cjk.hasIdeograph(it.originalBody) } }
+
         val chan = Channel<TranslatableUnit>(Channel.UNLIMITED)
         val failedUnits = ConcurrentLinkedQueue<TranslatableUnit>()
         coroutineScope {
@@ -530,14 +566,15 @@ class TranslationActivity : AppCompatActivity() {
                     // v1.8.0: engine dung TextTranslator + mat na chung + tu
                     // dien nguoi dung + cong QA chung + bo dich zh rieng cho
                     // cac doan chu Han (router D22).
-                    val translator = MlKitTranslator(sourceLang)
-                    val zhTranslator = MlKitTranslator("zh")
+                    val translator = MlKitTranslator(effectiveSource, targetLang)
+                    val zhTranslator = if (hasHan) MlKitTranslator("zh", targetLang) else null
                     val engine = TranslationEngine(
                         translator,
                         maskPolicy = sharedMaskPolicy,
                         userGlossary = userGlossary,
                         qaSink = report,
-                        zhTranslator = zhTranslator
+                        zhTranslator = zhTranslator,
+                        targetLang = targetLang
                     )
                     try {
                         for (u in chan) {
@@ -594,7 +631,7 @@ class TranslationActivity : AppCompatActivity() {
                         }
                     } finally {
                         translator.close()
-                        zhTranslator.close()
+                        zhTranslator?.close()
                     }
                 }
             }
@@ -617,14 +654,15 @@ class TranslationActivity : AppCompatActivity() {
                 }
                 repeat(WORKERS) {
                     launch(Dispatchers.IO) {
-                        val translator = MlKitTranslator(sourceLang)
-                        val zhTranslator = MlKitTranslator("zh")
+                        val translator = MlKitTranslator(effectiveSource, targetLang)
+                        val zhTranslator = if (hasHan) MlKitTranslator("zh", targetLang) else null
                         val engine = TranslationEngine(
                             translator,
                             maskPolicy = sharedMaskPolicy,
                             userGlossary = userGlossary,
                             qaSink = report,
-                            zhTranslator = zhTranslator
+                            zhTranslator = zhTranslator,
+                            targetLang = targetLang
                         )
                         try {
                             for (u in chan2) {
@@ -657,7 +695,7 @@ class TranslationActivity : AppCompatActivity() {
                             }
                         } finally {
                             translator.close()
-                            zhTranslator.close()
+                            zhTranslator?.close()
                         }
                     }
                 }
