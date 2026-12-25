@@ -1,0 +1,4 @@
+probe line 1: Regex("\\\\d+") — intended file: 2 backslashes
+probe line 2: char '\\' and '\\n' — intended: 2 and 1 backslash
+probe line 3: message (%1\\$s…) — intended: 1 backslash before $
+probe line 4: no backslash here
