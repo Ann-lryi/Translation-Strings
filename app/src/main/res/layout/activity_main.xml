@@ -177,6 +177,22 @@
                     android:layout_height="48dp"
                     android:layout_marginTop="4dp" />
 
+                <!-- v2.2.0: chon ngon ngu dich — khong con co dinh tieng Viet -->
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="12dp"
+                    android:text="@string/target_language"
+                    android:textColor="?attr/colorOnSurface"
+                    android:textSize="15sp"
+                    android:textStyle="bold" />
+
+                <Spinner
+                    android:id="@+id/spinnerTarget"
+                    android:layout_width="match_parent"
+                    android:layout_height="48dp"
+                    android:layout_marginTop="4dp" />
+
                 <com.google.android.material.materialswitch.MaterialSwitch
                     android:id="@+id/chkRetranslate"
                     android:layout_width="match_parent"
