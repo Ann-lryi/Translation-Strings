@@ -28,6 +28,9 @@ import org.xml.sax.InputSource
  *  - EMOJI_MISMATCH (ERROR): may dich thuong lam mat emoji — file that mat
  *    cac emoji 📅📊📰🧠 trong ban dich. Nay bi chan: giu ban goc.
  *  - NEWLINE_MISMATCH (WARN): so xuong dong RAW giua nguon va dich.
+ *
+ * v2.2.0: them tham so [targetLang] — UNTRANSLATED chi canh bao khi nguon
+ * != dich (dich giua cung ma thi giong nhau la DUNG).
  */
 object QaChecks {
 
@@ -149,7 +152,10 @@ object QaChecks {
         target: String,
         sourceLang: String = "en",
         formatted: Boolean? = null,
-        plainMode: Boolean = false
+        plainMode: Boolean = false,
+        // v2.2.0: ngon ngu dich — bao cao UNTRANSLATED chi co y nghia khi
+        // nguon != dich. Mac dinh "vi" de tuong thich nguoc toan bo call site.
+        targetLang: String = "vi"
     ): List<Issue> {
         val out = ArrayList<Issue>()
         fun err(code: String, msg: String) { out.add(Issue(Severity.ERROR, code, msg)) }
@@ -171,7 +177,7 @@ object QaChecks {
             } else if (s.specs.isNotEmpty() && s.specs.all { it.index != null }) {
                 val a = s.specs.map { "${it.index}${it.conv}" }.sorted()
                 val b = t.specs.map { "${it.index}${it.conv}" }.sorted()
-                if (a != b) err("PLACEHOLDER_INDEX_MISMATCH", "Số vị trí placeholder (%1\$s…) nguồn ≠ đích")
+                if (a != b) err("PLACEHOLDER_INDEX_MISMATCH", "Số vị trí placeholder (%1${'$'}s…) nguồn ≠ đích")
             }
             val sourceUsesFormat = s.specs.isNotEmpty() || s.doubles > 0
             if (sourceUsesFormat && t.lones > 0) {
@@ -197,7 +203,7 @@ object QaChecks {
         else if (srcEnt != dstEnt) warn("ENTITY_ADDED", "Đích có thêm entity so với nguồn")
 
         if (multiset(ESCAPE, source) != multiset(ESCAPE, target)) {
-            err("ESCAPE_MISMATCH", "Chuỗi escape (\\n, \\t, \\uXXXX, \\@...) nguồn ≠ đích")
+            err("ESCAPE_MISMATCH", "Chuỗi escape (${Char(92)}n, ${Char(92)}t, ${Char(92)}uXXXX, ${Char(92)}@...) nguồn ≠ đích")
         }
         if (urls(source) != urls(target)) err("URL_MISMATCH", "URL nguồn ≠ đích")
         if (multiset(EMAIL, source) != multiset(EMAIL, target)) err("EMAIL_MISMATCH", "Email nguồn ≠ đích")
@@ -209,7 +215,8 @@ object QaChecks {
         }
 
         // ---- 2c. Xuong dong RAW (v1.8.0) ---------------------------------------------
-        if (source.count { it == '\n' } != target.count { it == '\n' }) {
+        if (source.count { it == '\n' } != target.count { it == '
+' }) {
             warn("NEWLINE_MISMATCH", "Số xuống dòng nguồn ≠ đích")
         }
 
@@ -236,10 +243,11 @@ object QaChecks {
                 warn("RESIDUAL_SOURCE_SCRIPT", "Còn ký tự của chữ viết nguồn (Hán, Kana, Hangul, Thái…) trong bản dịch")
             }
         }
-        if (sourceLang != "vi") {
+        // v2.2.0: so sanh nguon vs DICH (truoc day cung "vi" cung dinh).
+        if (sourceLang != targetLang) {
             val a = srcPlain.trim().lowercase()
             val b = dstPlain.trim().lowercase()
-            if (a == b && a.count { it.isLetter() } >= 3 && a.split(Regex("\\s+")).size >= 2) {
+            if (a == b && a.count { it.isLetter() } >= 3 && a.split(Regex("${Char(92)}s+")).size >= 2) {
                 warn("UNTRANSLATED", "Bản dịch giống hệt nguồn")
             }
         }
