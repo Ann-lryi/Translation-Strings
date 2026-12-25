@@ -26,6 +26,8 @@ import com.zai.apktranslator.log.AppLog
 import com.zai.apktranslator.log.LogViewer
 import com.zai.apktranslator.store.CheckpointStore
 import com.zai.apktranslator.translate.Cjk
+import com.zai.apktranslator.translate.LanguageCatalog
+import com.zai.apktranslator.translate.LanguageDetector
 import com.zai.apktranslator.translate.MaskPolicy
 import com.zai.apktranslator.translate.MaskStyle
 import com.zai.apktranslator.translate.MlKitTranslator
@@ -66,6 +68,11 @@ import java.util.concurrent.atomic.AtomicInteger
  * v2.1.0 — trinh ghi log toan cuc: toan bo pipeline (sao chep, quet, dich,
  * sweep, ghi ban dich, dong goi, ky, copy Download) deu ghi vao AppLog
  * kem stack trace khi loi; nut "Xem log loi" mo hop thoai xem/gui/xoa log.
+ *
+ * v2.2.0 — chon cap ngon ngu tu y: nhan extra 'target' (ngon ngu dich do
+ * nguoi dung chon, mac dinh vi); nguon 'auto' thi AI tu nhan dien ngon ngu
+ * tu mau chuoi da quet; 6 worker song song; bo dich zh chi tao khi tap co
+ * chu Han; log thoi gian quet + toc do dich chuoi/phut.
  */
 class ApkModeActivity : AppCompatActivity() {
 
@@ -78,7 +85,10 @@ class ApkModeActivity : AppCompatActivity() {
         private const val STATE_STOPPED = 5
         private const val STATE_BUILDING = 6
         private const val STATE_DONE = 7
-        private const val WORKERS = 4
+        // v2.2.0: tang tu 4 len 6 worker — ML Kit on-device goi client rieng
+        // cho tung worker, thiet bi hien dai (8 core) cho phep song song cao
+        // hon ma khong tranh tai memory (mo hinh dung chung).
+        private const val WORKERS = 6
         private const val UI_TICK_MS = 200L
         private const val MAX_LOG_ROWS = 120
         private const val MAX_LOG_DRAIN_PER_TICK = 40
@@ -106,6 +116,11 @@ class ApkModeActivity : AppCompatActivity() {
     private lateinit var logAdapter: LogAdapter
 
     private var sourceLang: String = "en"
+    // v2.2.0: ngon ngu dich do nguoi dung chon (khong con co dinh "vi")
+    private var targetLang: String = "vi"
+    // Ngon ngu nguon THUC TE dung de dich: neu nguoi dung chon "auto" thi
+    // la ket qua AI nhan dien sau khi quet (mac dinh "en" khi khong doan duoc).
+    private var effectiveSource: String = "en"
     private var retranslate = false
 
     @Volatile private var paused = false
@@ -171,10 +186,12 @@ class ApkModeActivity : AppCompatActivity() {
         chkAssetsXml = findViewById(R.id.chkAssetsXml)
 
         sourceLang = intent.getStringExtra("lang") ?: "en"
+        targetLang = intent.getStringExtra("target") ?: "vi"
+        effectiveSource = if (sourceLang == LanguageCatalog.AUTO) "?" else sourceLang
         retranslate = intent.getBooleanExtra("retranslate", false)
 
         AppLog.i("ApkMode", "Mở chế độ dịch APK (nguồn=" + sourceLang +
-                ", dịch lại=" + retranslate + ")")
+                ", đích=" + targetLang + ", dịch lại=" + retranslate + ")")
 
         logAdapter = LogAdapter()
         val rv = findViewById<RecyclerView>(R.id.logList)
@@ -244,9 +261,11 @@ class ApkModeActivity : AppCompatActivity() {
         val includeBinaryXml = chkBinaryXml.isChecked
         val includeAssetsXml = chkAssetsXml.isChecked
         val module = withContext(Dispatchers.IO) { ApkModule.loadApkFile(work) }
+        val scanStart = System.currentTimeMillis()
         val scanned = withContext(Dispatchers.IO) {
             ApkScanner.scan(module, apkDisplayName, work, includeBinaryXml, includeAssetsXml)
         }
+        AppLog.i("ApkMode", "Quét xong trong " + (System.currentTimeMillis() - scanStart) + " ms")
         apkModule = module
         plan = scanned
 
@@ -278,6 +297,29 @@ class ApkModeActivity : AppCompatActivity() {
 
         // Nap tien do da luu (dich tiep giua cac lan chay / sau nang cap)
         withContext(Dispatchers.IO) { checkpoint.load() }
+
+        // v2.2.0: nguon "auto" — AI tu nhan dien ngon ngu tu mau chuoi da quet
+        if (sourceLang == LanguageCatalog.AUTO) {
+            txtStatus.text = getString(R.string.detecting_lang)
+            val detected = LanguageDetector().use { det ->
+                det.detectFromSamples(
+                    scanned.units.asSequence().filter { it.translatable }.map { it.originalBody }.take(80).toList()
+                )
+            }
+            effectiveSource = detected ?: LanguageCatalog.DEFAULT_SOURCE
+            AppLog.i(
+                "ApkMode",
+                "AI nhận diện ngôn ngữ nguồn: " + effectiveSource +
+                    (if (detected == null) " (mặc định vì không đoán được)" else "")
+            )
+            withContext(Dispatchers.Main) {
+                txtScanSummary.append(
+                    "\n" + getString(R.string.detected_source_fmt, LanguageCatalog.displayName(effectiveSource))
+                )
+            }
+        } else {
+            effectiveSource = sourceLang
+        }
 
         if (scanned.translatableCount == 0) {
             state = STATE_STOPPED
@@ -320,13 +362,14 @@ class ApkModeActivity : AppCompatActivity() {
     }
 
     private suspend fun runTranslation(p: ApkScanPlan) {
-        val shared = MlKitTranslator(sourceLang)
+        val shared = MlKitTranslator(effectiveSource, targetLang)
         try {
             withContext(Dispatchers.IO) { shared.ensureModels() }
 
-            // Bo dich zh cho router Trung (D22) khi tap chuoi co chu Han
+            // Bo dich zh cho router Trung (D22) khi tap chuoi co chu Han —
+            // dich ve dung ngon ngu dich da chon (v2.2.0)
             if (p.units.any { Cjk.hasIdeograph(it.originalBody) }) {
-                val zhProbe = MlKitTranslator("zh")
+                val zhProbe = MlKitTranslator("zh", targetLang)
                 try {
                     withContext(Dispatchers.IO) { zhProbe.ensureModels() }
                 } finally {
@@ -369,6 +412,10 @@ class ApkModeActivity : AppCompatActivity() {
         baselineDone = base
         doneCount.set(base)
 
+        // v2.2.0: tao bo dich zh CHI khi tap thuc su co chu Han — khoi tao
+        // client ML Kit ton RAM/chi phi nen bo qua khi khong can.
+        val hasHan = p.units.any { Cjk.hasIdeograph(it.originalBody) }
+
         val chan = Channel<TranslatableUnit>(Channel.UNLIMITED)
         val failedUnits = ConcurrentLinkedQueue<TranslatableUnit>()
         coroutineScope {
@@ -378,13 +425,14 @@ class ApkModeActivity : AppCompatActivity() {
             }
             repeat(WORKERS) {
                 launch(Dispatchers.IO) {
-                    val translator = MlKitTranslator(sourceLang)
-                    val zhTranslator = MlKitTranslator("zh")
+                    val translator = MlKitTranslator(effectiveSource, targetLang)
+                    val zhTranslator = if (hasHan) MlKitTranslator("zh", targetLang) else null
                     val engine = TranslationEngine(
                         translator,
                         maskPolicy = sharedMaskPolicy,
                         qaSink = report,
-                        zhTranslator = zhTranslator
+                        zhTranslator = zhTranslator,
+                        targetLang = targetLang
                     )
                     try {
                         for (u in chan) {
@@ -416,10 +464,21 @@ class ApkModeActivity : AppCompatActivity() {
                         }
                     } finally {
                         translator.close()
-                        zhTranslator.close()
+                        zhTranslator?.close()
                     }
                 }
             }
+        }
+
+        // v2.2.0: bao toc do cuoi luot (so chuoi/phut thuc te) de nguoi dung
+        // hieu hieu nang pipeline
+        val elapsedMin = (System.currentTimeMillis() - startTime) / 60000.0
+        val translatedNow = (doneCount.get() - baselineDone).coerceAtLeast(0)
+        if (elapsedMin > 0.05 && translatedNow > 0) {
+            val rate = (translatedNow / elapsedMin).toInt()
+            AppLog.i("ApkMode", "Tốc độ dịch: " + rate + " chuỗi/phút (" +
+                    translatedNow + " chuỗi / " + String.format(java.util.Locale.ROOT, "%.1f", elapsedMin) + " phút)")
+            pendingLogs.add(LogEntry("•", getString(R.string.speed_fmt, rate), false))
         }
 
         // Luot sweep thu lai chuoi loi 1 lan voi client moi
@@ -435,13 +494,14 @@ class ApkModeActivity : AppCompatActivity() {
                 }
                 repeat(WORKERS) {
                     launch(Dispatchers.IO) {
-                        val translator = MlKitTranslator(sourceLang)
-                        val zhTranslator = MlKitTranslator("zh")
+                        val translator = MlKitTranslator(effectiveSource, targetLang)
+                        val zhTranslator = if (hasHan) MlKitTranslator("zh", targetLang) else null
                         val engine = TranslationEngine(
                             translator,
                             maskPolicy = sharedMaskPolicy,
                             qaSink = report,
-                            zhTranslator = zhTranslator
+                            zhTranslator = zhTranslator,
+                            targetLang = targetLang
                         )
                         try {
                             for (u in chan2) {
@@ -459,7 +519,7 @@ class ApkModeActivity : AppCompatActivity() {
                             }
                         } finally {
                             translator.close()
-                            zhTranslator.close()
+                            zhTranslator?.close()
                         }
                     }
                 }
