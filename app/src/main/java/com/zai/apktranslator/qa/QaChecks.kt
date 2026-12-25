@@ -34,28 +34,28 @@ import org.xml.sax.InputSource
  */
 object QaChecks {
 
-    private val PLACEHOLDER = Regex("%(?:\\\\d+\\\\$)?[-+#0,]*\\\\d*(?:\\\\.\\\\d+)?[a-zA-Z]")
-    private val PH_WITH_INDEX = Regex("^%(\\\\d+)\\\\$")
-    private val TAG = Regex("</?[a-zA-Z][a-zA-Z0-9_:-]*(?:\\\\s[^<>]{0,200})?/?>")
-    private val ENTITY = Regex("&[a-zA-Z][\\\\w.\\\\-]{1,30};|&#\\\\d{1,7};|&#[xX][0-9a-fA-F]{1,6};")
-    private val ESCAPE = Regex("\\\\\\\\u[0-9a-fA-F]{1,4}|\\\\\\\\[ntr\\\\\\\\ @?]")
-    private val URL = Regex("(?:https?://|www\\\\.)[^\\\\s\"'<>\\\\\\\\]+")
-    private val EMAIL = Regex("[A-Za-z0-9._+-]+@[A-Za-z0-9-]+(?:\\\\.[A-Za-z0-9-]+)+")
-    private val REF = Regex("@[a-zA-Z][\\\\w.:$/-]*")
-    private val DIGITS = Regex("\\\\d+")
-    private val SPACE_BEFORE_PUNCT = Regex("\\\\s+([,.!?;:…])")
+    private val PLACEHOLDER = Regex("%(?:\\d+\\$)?[-+#0,]*\\d*(?:\\.\\d+)?[a-zA-Z]")
+    private val PH_WITH_INDEX = Regex("^%(\\d+)\\$")
+    private val TAG = Regex("</?[a-zA-Z][a-zA-Z0-9_:-]*(?:\\s[^<>]{0,200})?/?>")
+    private val ENTITY = Regex("&[a-zA-Z][\\w.\\-]{1,30};|&#\\d{1,7};|&#[xX][0-9a-fA-F]{1,6};")
+    private val ESCAPE = Regex("\\\\u[0-9a-fA-F]{1,4}|\\\\[ntr\\\\ @?]")
+    private val URL = Regex("(?:https?://|www\\.)[^\\s\"'<>\\\\]+")
+    private val EMAIL = Regex("[A-Za-z0-9._+-]+@[A-Za-z0-9-]+(?:\\.[A-Za-z0-9-]+)+")
+    private val REF = Regex("@[a-zA-Z][\\w.:$/-]*")
+    private val DIGITS = Regex("\\d+")
+    private val SPACE_BEFORE_PUNCT = Regex("\\s+([,.!?;:…])")
 
     // v1.8.0: emoji (cap surrogate + khoi ky hieu chung) phai con nguyen
     private val EMOJI = Regex("[\uD83C-\uDBFF][\uDC00-\uDFFF]|[\u2600-\u27BF\u2B00-\u2BFF]")
 
     // Tu (>= 2 chu cai) lap lai tu 4 lan tro len lien tiep — dau hieu "may moc"
     private val REPEAT =
-        Regex("(\\\\b\\\\p{L}{2,}\\\\b)(?:[\\\\s\u00A0]+\\\\1\\\\b){3,}", RegexOption.IGNORE_CASE)
+        Regex("(\\b\\p{L}{2,}\\b)(?:[\\s\u00A0]+\\1\\b){3,}", RegexOption.IGNORE_CASE)
 
     // Entity do nguoi dung dinh nghia (&app_name;...) — DOM JDK khong biet nen
     // thay bang "_e_" truoc khi parse chi de kiem tra cu phap.
     private val UNKNOWN_ENTITY_FOR_DOM =
-        Regex("&(?!amp;|lt;|gt;|quot;|apos;|#\\\\d+;|#[xX][0-9a-fA-F]+;)[a-zA-Z][\\\\w.\\\\-]{0,30};")
+        Regex("&(?!amp;|lt;|gt;|quot;|apos;|#\\d+;|#[xX][0-9a-fA-F]+;)[a-zA-Z][\\w.\\-]{0,30};")
 
     private class Spec(val index: String?, val conv: String)
 
@@ -91,7 +91,7 @@ object QaChecks {
     private fun hasUnescaped(s: String, q: Char): Boolean {
         var i = 0
         while (i < s.length) {
-            if (s[i] == '\\\\') { i += 2; continue }
+            if (s[i] == '\\') { i += 2; continue }
             if (s[i] == q) return true
             i++
         }
@@ -177,7 +177,7 @@ object QaChecks {
             } else if (s.specs.isNotEmpty() && s.specs.all { it.index != null }) {
                 val a = s.specs.map { "${it.index}${it.conv}" }.sorted()
                 val b = t.specs.map { "${it.index}${it.conv}" }.sorted()
-                if (a != b) err("PLACEHOLDER_INDEX_MISMATCH", "Số vị trí placeholder (%1\\\\$s…) nguồn ≠ đích")
+                if (a != b) err("PLACEHOLDER_INDEX_MISMATCH", "Số vị trí placeholder (%1\\$s…) nguồn ≠ đích")
             }
             val sourceUsesFormat = s.specs.isNotEmpty() || s.doubles > 0
             if (sourceUsesFormat && t.lones > 0) {
