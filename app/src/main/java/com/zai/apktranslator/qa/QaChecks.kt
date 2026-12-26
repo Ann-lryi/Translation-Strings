@@ -36,7 +36,7 @@ object QaChecks {
 
     private val PLACEHOLDER = Regex("%(?:\\d+\\$)?[-+#0,]*\\d*(?:\\.\\d+)?[a-zA-Z]")
     private val PH_WITH_INDEX = Regex("^%(\\d+)\\$")
-    private val TAG = Regex("</?[a-zA-Z][a-zA-Z0-9_:-]*(?:\\s[^<>]{0,200})?>/?>")
+    private val TAG = Regex("</?[a-zA-Z][a-zA-Z0-9_:-]*(?:\\s[^<>]{0,200})?/?>")
     private val ENTITY = Regex("&[a-zA-Z][\\w.\\-]{1,30};|&#\\d{1,7};|&#[xX][0-9a-fA-F]{1,6};")
     private val ESCAPE = Regex("\\\\u[0-9a-fA-F]{1,4}|\\\\[ntr\\\\ @?]")
     private val URL = Regex("(?:https?://|www\\.)[^\\s\"'<>\\\\]+")
