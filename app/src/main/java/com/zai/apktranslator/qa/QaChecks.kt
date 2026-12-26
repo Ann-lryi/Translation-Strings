@@ -46,11 +46,11 @@ object QaChecks {
     private val SPACE_BEFORE_PUNCT = Regex("\\s+([,.!?;:…])")
 
     // v1.8.0: emoji (cap surrogate + khoi ky hieu chung) phai con nguyen
-    private val EMOJI = Regex("[\ud83c\udf00-\udbff\udfff][\udc00-\udfff]|[\u2600-\u27bf\u2b00-\u2bff]")
+    private val EMOJI = Regex("[\uD83C-\uDBFF][\uDC00-\uDFFF]|[\u2600-\u27BF\u2B00-\u2BFF]")
 
     // Tu (>= 2 chu cai) lap lai tu 4 lan tro len lien tiep — dau hieu "may moc"
     private val REPEAT =
-        Regex("(\\b\\p{L}{2,}\\b)(?:[\\s\u00a0]+\\1\\b){3,}", RegexOption.IGNORE_CASE)
+        Regex("(\\b\\p{L}{2,}\\b)(?:[\\s\u00A0]+\\1\\b){3,}", RegexOption.IGNORE_CASE)
 
     // Entity do nguoi dung dinh nghia (&app_name;...) — DOM JDK khong biet nen
     // thay bang "_e_" truoc khi parse chi de kiem tra cu phap.
