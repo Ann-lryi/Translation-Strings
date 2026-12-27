@@ -1,5 +1,0 @@
-probe v2.3.0: K1="\n" // backslash-n trong string
-K2="\\d" // regex hai backslash
-K3="\"quoted\"" // quote escape
-K4: Regex("\\s+")
-char NEWLINE = '\n'
