@@ -32,6 +32,12 @@
             android:exported="false"
             android:configChanges="orientation|screenSize|screenLayout|keyboardHidden|uiMode" />
 
+        <!-- v2.3.0: man hinh xem truoc + chinh sua ban dich (tinh nang 1) -->
+        <activity
+            android:name=".apk.ReviewActivity"
+            android:exported="false"
+            android:configChanges="orientation|screenSize|screenLayout|keyboardHidden|uiMode" />
+
         <provider
             android:name="androidx.core.content.FileProvider"
             android:authorities="com.zai.apktranslator.files"

@@ -116,4 +116,41 @@
     <string name="log_filter_all">Tất cả</string>
     <string name="log_filter_warn">Cảnh báo +</string>
     <string name="log_filter_error">Chỉ lỗi</string>
+
+    <!-- ================= v2.3.0 — Xem trước & chỉnh sửa (tính năng 1) ================= -->
+    <string name="review_title">Xem trước &amp; chỉnh sửa</string>
+    <string name="review_open">Xem trước &amp; chỉnh sửa bản dịch</string>
+    <string name="review_summary_fmt">Đã dịch %1$d / %2$d chuỗi — bấm vào một dòng để sửa bản dịch</string>
+    <string name="review_search_hint">Tìm theo nội dung bản gốc hoặc bản dịch…</string>
+    <string name="review_filter_all">Tất cả</string>
+    <string name="review_filter_done">Đã dịch</string>
+    <string name="review_filter_kept">Chưa dịch</string>
+    <string name="review_edit_title">Sửa bản dịch</string>
+    <string name="review_save">Lưu</string>
+    <string name="review_restore">Khôi phục bản gốc</string>
+    <string name="review_empty_value">Bản dịch rỗng — không lưu. Muốn giữ nguyên bản gốc thì bấm “Khôi phục bản gốc”.</string>
+    <string name="review_error_missing">Phiên dịch đã kết thúc — hãy quay lại màn hình dịch APK và quét lại.</string>
+
+    <!-- ================= v2.3.0 — An toàn định dạng (tính năng 4) ================= -->
+    <string name="audit_running">Đang soát an toàn định dạng…</string>
+    <string name="audit_summary_fmt">Soát định dạng: %1$s</string>
+    <string name="audit_note_fmt">⚠ Có %1$d bản dịch cần lưu ý (%2$d lỗi, %3$d cảnh báo) — mở “Xem trước &amp; chỉnh sửa” để soát nhanh, hoặc vẫn đóng gói để xem trước toàn bộ trong báo cáo.</string>
+
+    <!-- ================= v2.3.0 — Báo cáo thống kê (tính năng 3) ================= -->
+    <string name="stats_open">Báo cáo thống kê</string>
+    <string name="stats_title">Báo cáo thống kê lượt dịch</string>
+    <string name="stats_total_fmt">Tổng chuỗi cần dịch: %1$d</string>
+    <string name="stats_done_fmt">Dịch thành công (tính cả lượt trước): %1$d</string>
+    <string name="stats_kept_fmt">Giữ nguyên bản gốc: %1$d</string>
+    <string name="stats_fail_fmt">Thất bại (lượt sau tự thử lại): %1$d</string>
+    <string name="stats_time_fmt">Thời gian: %1$s • Tốc độ: %2$d chuỗi/phút</string>
+    <string name="stats_source_title">Nguồn bản dịch của lượt này:</string>
+    <string name="stats_source_fmt">• %1$s: %2$d đoạn</string>
+    <string name="stats_source_memory">Bộ nhớ dịch (tái sử dụng)</string>
+    <string name="stats_source_mlkit">AI on-device (ML Kit)</string>
+    <string name="stats_source_dict">Từ điển offline cứu box</string>
+    <string name="stats_source_miss">Không dịch được</string>
+    <string name="stats_memory_db_fmt">Bộ nhớ dịch đang lưu: %1$d bản dịch (dùng lại cho APK/phiên bản sau)</string>
+    <string name="stats_audit_fmt">An toàn định dạng: %1$s</string>
+    <string name="stats_share">Chia sẻ báo cáo</string>
 </resources>
