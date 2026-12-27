@@ -16,9 +16,11 @@ import com.google.android.material.materialswitch.MaterialSwitch
 import com.google.android.material.progressindicator.LinearProgressIndicator
 import com.reandroid.apk.ApkModule
 import com.zai.apktranslator.apk.ApkOutput
+import com.zai.apktranslator.apk.ApkScanBuilder
 import com.zai.apktranslator.apk.ApkScanPlan
 import com.zai.apktranslator.apk.ApkScanner
 import com.zai.apktranslator.apk.ApkSignerUtil
+import com.zai.apktranslator.apk.ApkTranslateWorker
 import com.zai.apktranslator.apk.ApkWriter
 import com.zai.apktranslator.apk.ReviewActivity
 import com.zai.apktranslator.apk.ReviewSession
@@ -81,7 +83,7 @@ import java.util.concurrent.atomic.AtomicInteger
  * chu Han; log thoi gian quet + toc do dich chuoi/phut.
  *
  * v2.3.0 — BO NHO DICH + CHUOI NHA CUNG CAP + XEM TRUOC/SUA TAY + SOAT DINH
- * DANG + BAO CAO THONG KE:
+ * DANG + BAO CAO THONG KE + SONG SONG + DICH NEN:
  *  - Moi worker dich qua ProviderChain [bo nho dich (Room) -> AI ML Kit];
  *    ket qua AI duoc ghi nguoc vao bo nen APK/phien ban sau chua chuoi giong
  *    het tra ngay khong can AI.
@@ -91,6 +93,11 @@ import java.util.concurrent.atomic.AtomicInteger
  *    hong placeholder/tha, canh bao do dai bat thuong.
  *  - Nut "Bao cao thong ke" (tinh nang 3): tong hop theo nguon dich
  *    (bo nho / AI / tu dien), QA, toc do, bo nho dich.
+ *  - Tinh nang 12: quet the lÕ qua ApkScanBuilder — tai mo hinh AI SONG SONG
+ *    voi phan quet (lap tuc sau lo arsc dau); nguon auto cung nhan dien
+ *    song song. Chieu be dien (WorkManager) quet va dich chay dong thoi.
+ *  - Tinh nang 11: nut "Dich trong nen" giao toan bo pipeline cho
+ *    ApkTranslateWorker (thong bao tien trinh + ETA, thoat app van chay).
  */
 class ApkModeActivity : AppCompatActivity() {
 
@@ -134,6 +141,7 @@ class ApkModeActivity : AppCompatActivity() {
     private lateinit var btnInstall: Button
     private lateinit var btnReview: Button
     private lateinit var btnStats: Button
+    private lateinit var btnBg: Button
     private lateinit var chkBinaryXml: MaterialSwitch
     private lateinit var chkAssetsXml: MaterialSwitch
     private lateinit var logAdapter: LogAdapter
@@ -145,6 +153,11 @@ class ApkModeActivity : AppCompatActivity() {
     // la ket qua AI nhan dien sau khi quet (mac dinh "en" khi khong doan duoc).
     private var effectiveSource: String = "en"
     private var retranslate = false
+
+    // v2.3.0 (tính năng 12): tải mô hình AI SONG SONG với bước quét — kết quả
+    // nhận diện ngôn ngữ auto được ghi ở đây rồi effectiveSource dùng sau
+    private var modelsJob: Job? = null
+    @Volatile private var detectedLang: String? = null
 
     @Volatile private var paused = false
     private var state = STATE_IDLE
@@ -181,6 +194,16 @@ class ApkModeActivity : AppCompatActivity() {
             if (uri != null) onApkPicked(uri)
         }
 
+    // v2.3.0 (tính năng 11): xin quyền thông báo (API 33+) trước khi giao
+    // lượt dịch nền; sau khi người dùng trả lời thì tiếp tục chạy giao
+    private var pendingBgAction: (() -> Unit)? = null
+    private val requestNotifPermission =
+        registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+            AppLog.i("ApkMode", "Quyền thông báo: " + (if (granted) "đồng ý" else "từ chối (vẫn dịch nền, không hiện thông báo)"))
+            pendingBgAction?.invoke()
+            pendingBgAction = null
+        }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_apk_mode)
@@ -212,6 +235,8 @@ class ApkModeActivity : AppCompatActivity() {
         // v2.3.0 (tính năng 1 + 3): xem trước/chỉnh sửa + báo cáo thống kê
         btnReview = findViewById(R.id.btnReviewApk)
         btnStats = findViewById(R.id.btnStatsApk)
+        // v2.3.0 (tính năng 11): dịch trong nền
+        btnBg = findViewById(R.id.btnBgApk)
         chkBinaryXml = findViewById(R.id.chkBinaryXml)
         chkAssetsXml = findViewById(R.id.chkAssetsXml)
 
@@ -246,6 +271,7 @@ class ApkModeActivity : AppCompatActivity() {
                 .onFailure { AppLog.e("ApkMode", "Không mở được màn hình xem trước", it) }
         }
         btnStats.setOnClickListener { showStatsDialog() }
+        btnBg.setOnClickListener { onTranslateInBackground() }
 
         updateButtons()
         startTick()
@@ -299,10 +325,56 @@ class ApkModeActivity : AppCompatActivity() {
         val includeAssetsXml = chkAssetsXml.isChecked
         val module = withContext(Dispatchers.IO) { ApkModule.loadApkFile(work) }
         val scanStart = System.currentTimeMillis()
-        val scanned = withContext(Dispatchers.IO) {
-            ApkScanner.scan(module, apkDisplayName, work, includeBinaryXml, includeAssetsXml)
+
+        // v2.3.0 (tính năng 12): quét theo LÔ qua ApkScanBuilder — ngay khi lô
+        // arsc (đa số chuỗi) về, mẫu chuỗi được dùng để AI nhận diện ngôn ngữ
+        // và TẢI MÔ HÌNH SONG SONG với phần quét XML/assets còn lại
+        val builder = ApkScanBuilder(ApkScanner.readInfo(module, work))
+        val samples = ArrayList<String>()
+        val samplesReady = kotlinx.coroutines.CompletableDeferred<Unit>()
+        detectedLang = null
+        modelsJob = if (sourceLang == LanguageCatalog.AUTO) {
+            bgScope.launch {
+                samplesReady.await()
+                val detected = runCatching {
+                    LanguageDetector().use { det ->
+                        det.detectFromSamples(samples.toList())
+                    }
+                }.getOrNull()
+                detectedLang = detected
+                val src = detected ?: LanguageCatalog.DEFAULT_SOURCE
+                AppLog.i("ApkMode", "AI nhận diện ngôn ngữ nguồn (song song quét): " + src)
+                val probe = MlKitTranslator(src, targetLang)
+                try {
+                    probe.ensureModels()
+                } finally {
+                    probe.close()
+                }
+            }
+        } else {
+            bgScope.launch {
+                val probe = MlKitTranslator(sourceLang, targetLang)
+                try {
+                    probe.ensureModels()
+                } finally {
+                    probe.close()
+                }
+            }
         }
+
+        withContext(Dispatchers.IO) {
+            ApkScanner.scanStreaming(module, apkDisplayName, work, includeBinaryXml, includeAssetsXml, builder) { batch ->
+                if (!samplesReady.isCompleted) {
+                    for (u in batch) {
+                        if (u.translatable && samples.size < 80) samples.add(u.originalBody)
+                    }
+                    if (samples.isNotEmpty()) samplesReady.complete(Unit)
+                }
+            }
+        }
+        if (!samplesReady.isCompleted) samplesReady.complete(Unit)
         AppLog.i("ApkMode", "Quét xong trong " + (System.currentTimeMillis() - scanStart) + " ms")
+        val scanned = builder.build()
         apkModule = module
         plan = scanned
 
@@ -335,19 +407,14 @@ class ApkModeActivity : AppCompatActivity() {
         // Nap tien do da luu (dich tiep giua cac lan chay / sau nang cap)
         withContext(Dispatchers.IO) { checkpoint.load() }
 
-        // v2.2.0: nguon "auto" — AI tu nhan dien ngon ngu tu mau chuoi da quet
+        // v2.2.0: nguon "auto" — AI tu nhan dien ngon ngu. v2.3.0: kết quả
+        // nhận diện CHẠY SONG SONG với phần quét (modelsJob) — đã có ở đây
         if (sourceLang == LanguageCatalog.AUTO) {
-            txtStatus.text = getString(R.string.detecting_lang)
-            val detected = LanguageDetector().use { det ->
-                det.detectFromSamples(
-                    scanned.units.asSequence().filter { it.translatable }.map { it.originalBody }.take(80).toList()
-                )
-            }
-            effectiveSource = detected ?: LanguageCatalog.DEFAULT_SOURCE
+            effectiveSource = detectedLang ?: LanguageCatalog.DEFAULT_SOURCE
             AppLog.i(
                 "ApkMode",
                 "AI nhận diện ngôn ngữ nguồn: " + effectiveSource +
-                    (if (detected == null) " (mặc định vì không đoán được)" else "")
+                    (if (detectedLang == null) " (mặc định vì không đoán được)" else "")
             )
             withContext(Dispatchers.Main) {
                 txtScanSummary.append(
@@ -359,6 +426,7 @@ class ApkModeActivity : AppCompatActivity() {
         }
 
         if (scanned.translatableCount == 0) {
+            modelsJob?.cancel() // không cần tải mô hình nữa
             state = STATE_STOPPED
             updateButtons()
             txtStatus.text = getString(R.string.apk_no_translatable)
@@ -407,7 +475,10 @@ class ApkModeActivity : AppCompatActivity() {
     private suspend fun runTranslation(p: ApkScanPlan) {
         val shared = MlKitTranslator(effectiveSource, targetLang)
         try {
-            withContext(Dispatchers.IO) { shared.ensureModels() }
+            // v2.3.0 (tính năng 12): mô hình đã được tải SONG SONG với quét từ
+            // runPrepare — chỉ cần chờ nếu chưa xong (thường là xong rồi);
+            // nếu chưa (vd quét quá nhanh) thì chờ nó, KHÔNG tải lại
+            modelsJob?.let { withContext(Dispatchers.IO) { runCatching { it.join() } } }
 
             // Bo dich zh cho router Trung (D22) khi tap chuoi co chu Han —
             // dich ve dung ngon ngu dich da chon (v2.2.0)
@@ -766,6 +837,41 @@ class ApkModeActivity : AppCompatActivity() {
             .show()
     }
 
+    // ------------------------------------------------------------------
+    // v2.3.0 (tính năng 11): giao lượt dịch NỀN qua WorkManager — thoát app
+    // công việc vẫn chạy, thông báo tiến trình + ETA, kết quả vào Download
+    // ------------------------------------------------------------------
+    private fun onTranslateInBackground() {
+        val workFile = apkWorkFile
+        if (workFile == null || plan == null) {
+            txtStatus.text = getString(R.string.apk_no_file)
+            return
+        }
+        val go: () -> Unit = {
+            runCatching {
+                ApkTranslateWorker.enqueue(
+                    this, workFile, apkDisplayName,
+                    effectiveSource, targetLang, retranslate,
+                    chkBinaryXml.isChecked, chkAssetsXml.isChecked
+                )
+                state = STATE_STOPPED
+                updateButtons()
+                txtStatus.text = getString(R.string.bg_started)
+                AppLog.i("ApkMode", "Đã giao lượt dịch trong nền")
+            }.onFailure { AppLog.e("ApkMode", "Giao dịch nền thất bại", it) }
+            Unit
+        }
+        if (android.os.Build.VERSION.SDK_INT >= 33 &&
+            checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) !=
+            android.content.pm.PackageManager.PERMISSION_GRANTED
+        ) {
+            pendingBgAction = go
+            requestNotifPermission.launch(android.Manifest.permission.POST_NOTIFICATIONS)
+        } else {
+            go()
+        }
+    }
+
     private fun shareResult() {
         val f = lastResultFile ?: return
         runCatching {
@@ -817,6 +923,8 @@ class ApkModeActivity : AppCompatActivity() {
                 state = STATE_STOPPED
                 txtStatus.text = getString(R.string.stopped)
                 updateButtons()
+                // v2.3.0: nếu có lượt dịch nền đang chạy thì hủy luôn
+                runCatching { ApkTranslateWorker.cancel(this@ApkModeActivity) }
             }
             .setNegativeButton(R.string.cancel, null)
             .show()
@@ -928,6 +1036,9 @@ class ApkModeActivity : AppCompatActivity() {
         btnReview.visibility = if (plan != null && state in intArrayOf(STATE_READY, STATE_RUNNING, STATE_PAUSED, STATE_STOPPED, STATE_DONE))
             Button.VISIBLE else Button.GONE
         btnStats.visibility = if (plan != null && state in intArrayOf(STATE_RUNNING, STATE_PAUSED, STATE_STOPPED, STATE_DONE))
+            Button.VISIBLE else Button.GONE
+        // v2.3.0 (tính năng 11): dịch nền khả dụng khi đã quét xong và chưa đang chạy
+        btnBg.visibility = if (plan != null && state in intArrayOf(STATE_READY, STATE_STOPPED))
             Button.VISIBLE else Button.GONE
     }
 
