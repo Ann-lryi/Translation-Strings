@@ -1,6 +1,8 @@
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
+    // v2.3.0 — Room cho bộ nhớ dịch (Translation Memory) — cache bền vững
+    id("com.google.devtools.ksp")
 }
 
 android {
@@ -57,6 +59,12 @@ dependencies {
     implementation("io.github.reandroid:ARSCLib:1.4.0")
     // apksig: ky lai APK theo chuan Google (v2/v3, v1 khi minSdk<24)
     implementation("com.android.tools.build:apksig:8.5.0")
+
+    // v2.3.0 — ROOM: bộ nhớ dịch (Translation Memory) lưu bản dịch theo
+    // hash(văn bản gốc + cặp ngôn ngữ) — tái sử dụng giữa các phiên bản APK
+    implementation("androidx.room:room-runtime:2.6.1")
+    implementation("androidx.room:room-ktx:2.6.1")
+    ksp("androidx.room:room-compiler:2.6.1")
 
     // v1.6.0: unit test chay tren JVM (khong can thiet bi/emulator) — logic
     // dich/escape aapt/cong QA duoc khoa bang 52 test trong CI
