@@ -66,6 +66,9 @@ dependencies {
     implementation("androidx.room:room-ktx:2.6.1")
     ksp("androidx.room:room-compiler:2.6.1")
 
+    // v2.3.0 — WORKMANAGER: dich trong nen voi thong bao tien trinh + ETA
+    implementation("androidx.work:work-runtime-ktx:2.9.1")
+
     // v1.6.0: unit test chay tren JVM (khong can thiet bi/emulator) — logic
     // dich/escape aapt/cong QA duoc khoa bang 52 test trong CI
     // v1.8.0: + RepackSafetyTest (an toan dong goi) — workflow CI thuc su chay

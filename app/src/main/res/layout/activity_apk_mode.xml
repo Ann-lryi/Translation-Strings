@@ -305,6 +305,18 @@
             app:cornerRadius="14dp"
             app:icon="@android:drawable/ic_menu_info_details" />
 
+        <!-- v2.3.0: dịch trong nền với thông báo tiến trình (tính năng 11) -->
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/btnBgApk"
+            style="@style/Widget.Material3.Button.TonalButton"
+            android:layout_width="match_parent"
+            android:layout_height="48dp"
+            android:layout_marginTop="8dp"
+            android:text="@string/bg_open"
+            android:visibility="gone"
+            app:cornerRadius="14dp"
+            app:icon="@android:drawable/ic_media_play" />
+
         <!-- ===== Nut dieu khien ===== -->
         <LinearLayout
             android:layout_width="match_parent"

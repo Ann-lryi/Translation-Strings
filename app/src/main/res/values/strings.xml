@@ -153,4 +153,15 @@
     <string name="stats_memory_db_fmt">Bộ nhớ dịch đang lưu: %1$d bản dịch (dùng lại cho APK/phiên bản sau)</string>
     <string name="stats_audit_fmt">An toàn định dạng: %1$s</string>
     <string name="stats_share">Chia sẻ báo cáo</string>
+
+    <!-- ================= v2.3.0 — Dịch trong nền (tính năng 11) ================= -->
+    <string name="bg_open">Dịch trong nền (thông báo tiến trình)</string>
+    <string name="bg_started">Đã giao lượt dịch nền — theo dõi trong thanh thông báo; thoát app công việc vẫn chạy.</string>
+    <string name="bg_notification_title">ApkTranslator — dịch trong nền</string>
+    <string name="bg_channel_name">Tiến trình dịch</string>
+    <string name="bg_preparing">Đang chuẩn bị dịch…</string>
+    <string name="bg_scanning">Đang quét + dịch (song song)…</string>
+    <string name="bg_progress_fmt">Đã dịch %1$d / %2$d chuỗi</string>
+    <string name="bg_done_fmt">Xong! File: %1$s • %2$d chuỗi đã dịch (mở Download/ApkTranslator/ để lấy)</string>
+    <string name="bg_failed_fmt">Lượt dịch nền thất bại: %1$s</string>
 </resources>
