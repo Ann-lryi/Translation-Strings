@@ -60,7 +60,51 @@ class ApkScanPlan(
 }
 
 /**
- * Quet toan bo chuoi co the dich trong file APK:
+ * v2.3.0 — BỘ DỰNG KẾ HOẠCH QUÉT TĂNG DẦN (tính năng 12: pipeline song song).
+ *
+ * Cho phép quét và dịch CHẠY ĐỒNG THỜI: producer quét arsc trước (phần lớn
+ * chuỗi), gửi đi dịch ngay; trong lúc worker dịch, producer tiếp tục quét
+ * từng file binary XML/assets và bổ sung vào kế hoạch. ApkWriter chỉ chạy
+ * SAU khi toàn bộ quét xong nên các cấu trúc ở đây không cần khóa phức tạp —
+ * chỉ [translatableCount]/[build] được gọi từ thread khác qua synchronized.
+ */
+class ApkScanBuilder(val info: ApkInfo) {
+    private val lock = Any()
+
+    private val unitsAll = ArrayList<TranslatableUnit>()
+    val appliers = HashMap<String, MutableList<(String) -> Unit>>()
+    val xmlTargets = LinkedHashMap<String, MutableList<XmlTextTarget>>()
+    val assetTargets = LinkedHashMap<String, MutableList<XmlTextTarget>>()
+    val stats = HashMap<String, Int>()
+
+    /** Thêm một lô đơn vị mới quét được (thread producer). */
+    fun addUnits(batch: List<TranslatableUnit>) {
+        synchronized(lock) { unitsAll.addAll(batch) }
+    }
+
+    /** Số chuỗi CẦN DỊCH hiện có (an toàn gọi từ thread UI). */
+    fun translatableCount(): Int =
+        synchronized(lock) { unitsAll.count { it.translatable } }
+
+    /** Ảnh chụp danh sách đơn vị hiện có (an toàn đa luồng). */
+    fun unitsSnapshot(): List<TranslatableUnit> =
+        synchronized(lock) { unitsAll.toList() }
+
+    /** Chốt kế hoạch cuối cùng cho ApkWriter (gọi sau khi quét + dịch xong). */
+    fun build(): ApkScanPlan = synchronized(lock) {
+        ApkScanPlan(
+            info = info,
+            units = unitsAll.toList(),
+            arscAppliers = appliers.toMap(),
+            xmlTargets = xmlTargets.toMap(),
+            assetTargets = assetTargets.toMap(),
+            stats = stats.toMap()
+        )
+    }
+}
+
+/**
+ * Quét toan bo chuoi co the dich trong file APK:
  *  1. resources.arsc — <string>, <string-array> (tung <item>), <plurals>
  *     (tung quantity). Chi dich config MAC DINH (qualifier rong) — cac
  *     config ngon ngu san co (-vi, -en...) giu nguyen, thiet bi tu fallback.
@@ -71,6 +115,10 @@ class ApkScanPlan(
  *
  * Moi chuoi tro thanh 1 TranslatableUnit voi EscapeMode.PLAIN (quy uoc RAW
  * cua gia tri arsc — dung chung bo may dich v1.8.0 cua chuc nang thu muc).
+ *
+ * v2.3.0: [scanStreaming] phat tung LO don vi qua [onBatch] ngay khi quet
+ * xong (arsc lo dau, roi tung file XML/assets) — caller dich song song
+ * trong khi quet tiep. [scan] goi streaming voi batch rong va build cuoi.
  */
 object ApkScanner {
 
@@ -100,17 +148,37 @@ object ApkScanner {
         includeBinaryXml: Boolean,
         includeAssetsXml: Boolean
     ): ApkScanPlan {
+        val builder = ApkScanBuilder(readInfo(apkModule, apkFile))
+        scanStreaming(apkModule, alias, apkFile, includeBinaryXml, includeAssetsXml, builder) { }
+        return builder.build()
+    }
+
+    /**
+     * v2.3.0 — quét TĂNG DẦN: pha arsc chạy trước và phát 1 lô (onBatch),
+     * sau đó từng file binary XML/assets được quét và phát ngay lô của nó.
+     * Caller nhận đơn vị để dịch song song trong khi quét vẫn đang chạy.
+     * Toàn bộ dữ liệu ghi-biên-dịch (appliers/targets) nằm trong [builder].
+     */
+    fun scanStreaming(
+        apkModule: ApkModule,
+        alias: String,
+        apkFile: java.io.File,
+        includeBinaryXml: Boolean,
+        includeAssetsXml: Boolean,
+        builder: ApkScanBuilder,
+        onBatch: (List<TranslatableUnit>) -> Unit
+    ) {
         val units = ArrayList<TranslatableUnit>()
-        val appliers = HashMap<String, MutableList<(String) -> Unit>>()
-        val xmlTargets = LinkedHashMap<String, MutableList<XmlTextTarget>>()
-        val assetTargets = LinkedHashMap<String, MutableList<XmlTextTarget>>()
-        val stats = HashMap<String, Int>()
 
         val table = runCatching { apkModule.getTableBlock() }.getOrNull()
         if (table == null) {
             AppLog.w("Scan", "Không đọc được resources.arsc — bỏ qua toàn bộ chuỗi arsc")
         } else {
-            collectArsc(table, alias, units, appliers, stats)
+            collectArsc(table, alias, units, builder.appliers, builder.stats)
+        }
+        if (units.isNotEmpty()) {
+            builder.addUnits(units)
+            onBatch(units.toList())
         }
 
         if (includeBinaryXml) {
@@ -121,8 +189,13 @@ object ApkScanner {
             }
             paths.sort()
             for (path in paths) {
-                runCatching { collectBinaryXml(apkModule, alias, path, xmlTargets, units, stats) }
+                val batch = ArrayList<TranslatableUnit>()
+                runCatching { collectBinaryXml(apkModule, alias, path, builder.xmlTargets, batch, builder.stats) }
                     .onFailure { AppLog.e("Scan", "Lỗi quét binary XML: " + path, it) }
+                if (batch.isNotEmpty()) {
+                    builder.addUnits(batch)
+                    onBatch(batch)
+                }
             }
         }
 
@@ -134,19 +207,15 @@ object ApkScanner {
             }
             paths.sort()
             for (path in paths) {
-                runCatching { collectAssetsXml(apkModule, alias, path, assetTargets, units, stats) }
+                val batch = ArrayList<TranslatableUnit>()
+                runCatching { collectAssetsXml(apkModule, alias, path, builder.assetTargets, batch, builder.stats) }
                     .onFailure { AppLog.e("Scan", "Lỗi quét assets XML: " + path, it) }
+                if (batch.isNotEmpty()) {
+                    builder.addUnits(batch)
+                    onBatch(batch)
+                }
             }
         }
-
-        return ApkScanPlan(
-            info = readInfo(apkModule, apkFile),
-            units = units,
-            arscAppliers = appliers,
-            xmlTargets = xmlTargets,
-            assetTargets = assetTargets,
-            stats = stats
-        )
     }
 
     // ------------------------------------------------------------------
