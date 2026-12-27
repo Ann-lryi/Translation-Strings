@@ -25,6 +25,9 @@ import com.zai.apktranslator.qa.QaReport
 import com.zai.apktranslator.log.AppLog
 import com.zai.apktranslator.log.LogViewer
 import com.zai.apktranslator.store.CheckpointStore
+import com.zai.apktranslator.store.TranslationMemory
+import com.zai.apktranslator.translate.ProviderChain
+import com.zai.apktranslator.translate.TranslateStats
 import com.zai.apktranslator.translate.Cjk
 import com.zai.apktranslator.translate.LanguageCatalog
 import com.zai.apktranslator.translate.LanguageDetector
@@ -73,6 +76,10 @@ import java.util.concurrent.atomic.AtomicInteger
  * nguoi dung chon, mac dinh vi); nguon 'auto' thi AI tu nhan dien ngon ngu
  * tu mau chuoi da quet; 6 worker song song; bo dich zh chi tao khi tap co
  * chu Han; log thoi gian quet + toc do dich chuoi/phut.
+ *
+ * v2.3.0 — BO NHO DICH + CHUOI NHA CUNG CAP: moi worker dich qua
+ * ProviderChain [bo nho dich (Room) -> AI ML Kit]; ket qua AI duoc ghi nguoc
+ * vao bo nen APK/phien ban sau chua chuoi giong het tra ngay khong can AI.
  */
 class ApkModeActivity : AppCompatActivity() {
 
@@ -95,6 +102,9 @@ class ApkModeActivity : AppCompatActivity() {
     }
 
     private lateinit var checkpoint: CheckpointStore
+    // v2.3.0 — bộ nhớ dịch (Translation Memory + Room cache): tái sử dụng bản
+    // dịch giữa các phiên bản APK, đảm bảo nhất quán và tăng tốc lượt sau
+    private lateinit var memory: TranslationMemory
     private lateinit var txtStatus: TextView
     private lateinit var txtProgress: TextView
     private lateinit var txtCurrent: TextView
@@ -165,6 +175,8 @@ class ApkModeActivity : AppCompatActivity() {
         AppLog.init(this)
 
         checkpoint = CheckpointStore(this)
+        // v2.3.0: mở bộ nhớ dịch (Room DB; lỗi thì tự dự phòng kho RAM)
+        memory = TranslationMemory.open(this)
 
         txtStatus = findViewById(R.id.txtStatus)
         txtProgress = findViewById(R.id.txtProgress)
@@ -397,6 +409,9 @@ class ApkModeActivity : AppCompatActivity() {
         keptCount.set(0)
         MlKitTranslator.totalResults.set(0)
         MlKitTranslator.suspiciousResults.set(0)
+        MlKitTranslator.dictionarySaves.set(0)
+        // v2.3.0: thống kê theo nguồn dịch (bộ nhớ / AI / từ điển) cho lượt này
+        TranslateStats.reset()
 
         val jobs = ArrayList<TranslatableUnit>()
         var base = 0
@@ -427,11 +442,15 @@ class ApkModeActivity : AppCompatActivity() {
                 launch(Dispatchers.IO) {
                     val translator = MlKitTranslator(effectiveSource, targetLang)
                     val zhTranslator = if (hasHan) MlKitTranslator("zh", targetLang) else null
+                    // v2.3.0 (tính năng 9): chuỗi nhà cung cấp bộ nhớ -> AI —
+                    // mỗi worker có AI riêng (client ML Kit) nhưng CHUNG bộ nhớ dịch
                     val engine = TranslationEngine(
-                        translator,
+                        ProviderChain.standard(memory, effectiveSource, targetLang, translator),
                         maskPolicy = sharedMaskPolicy,
                         qaSink = report,
-                        zhTranslator = zhTranslator,
+                        zhTranslator = zhTranslator?.let {
+                            ProviderChain.standard(memory, "zh", targetLang, it)
+                        },
                         targetLang = targetLang
                     )
                     try {
@@ -496,11 +515,14 @@ class ApkModeActivity : AppCompatActivity() {
                     launch(Dispatchers.IO) {
                         val translator = MlKitTranslator(effectiveSource, targetLang)
                         val zhTranslator = if (hasHan) MlKitTranslator("zh", targetLang) else null
+                        // v2.3.0: sweep cũng đi qua chuỗi nhà cung cấp (bộ nhớ -> AI)
                         val engine = TranslationEngine(
-                            translator,
+                            ProviderChain.standard(memory, effectiveSource, targetLang, translator),
                             maskPolicy = sharedMaskPolicy,
                             qaSink = report,
-                            zhTranslator = zhTranslator,
+                            zhTranslator = zhTranslator?.let {
+                                ProviderChain.standard(memory, "zh", targetLang, it)
+                            },
                             targetLang = targetLang
                         )
                         try {
