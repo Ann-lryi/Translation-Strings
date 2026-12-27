@@ -20,7 +20,10 @@ import com.zai.apktranslator.apk.ApkScanPlan
 import com.zai.apktranslator.apk.ApkScanner
 import com.zai.apktranslator.apk.ApkSignerUtil
 import com.zai.apktranslator.apk.ApkWriter
+import com.zai.apktranslator.apk.ReviewActivity
+import com.zai.apktranslator.apk.ReviewSession
 import com.zai.apktranslator.core.TranslatableUnit
+import com.zai.apktranslator.qa.FormatSafety
 import com.zai.apktranslator.qa.QaReport
 import com.zai.apktranslator.log.AppLog
 import com.zai.apktranslator.log.LogViewer
@@ -77,9 +80,17 @@ import java.util.concurrent.atomic.AtomicInteger
  * tu mau chuoi da quet; 6 worker song song; bo dich zh chi tao khi tap co
  * chu Han; log thoi gian quet + toc do dich chuoi/phut.
  *
- * v2.3.0 — BO NHO DICH + CHUOI NHA CUNG CAP: moi worker dich qua
- * ProviderChain [bo nho dich (Room) -> AI ML Kit]; ket qua AI duoc ghi nguoc
- * vao bo nen APK/phien ban sau chua chuoi giong het tra ngay khong can AI.
+ * v2.3.0 — BO NHO DICH + CHUOI NHA CUNG CAP + XEM TRUOC/SUA TAY + SOAT DINH
+ * DANG + BAO CAO THONG KE:
+ *  - Moi worker dich qua ProviderChain [bo nho dich (Room) -> AI ML Kit];
+ *    ket qua AI duoc ghi nguoc vao bo nen APK/phien ban sau chua chuoi giong
+ *    het tra ngay khong can AI.
+ *  - Nut "Xem truoc & chinh sua" (tinh nang 1) mo ReviewActivity: sua ban
+ *    dich bang tay, luu vao checkpoint + bo nho dich.
+ *  - Truoc khi dong goi chay FormatSafety.audit (tinh nang 4): chan ban dich
+ *    hong placeholder/tha, canh bao do dai bat thuong.
+ *  - Nut "Bao cao thong ke" (tinh nang 3): tong hop theo nguon dich
+ *    (bo nho / AI / tu dien), QA, toc do, bo nho dich.
  */
 class ApkModeActivity : AppCompatActivity() {
 
@@ -121,6 +132,8 @@ class ApkModeActivity : AppCompatActivity() {
     private lateinit var btnBuild: Button
     private lateinit var btnShare: Button
     private lateinit var btnInstall: Button
+    private lateinit var btnReview: Button
+    private lateinit var btnStats: Button
     private lateinit var chkBinaryXml: MaterialSwitch
     private lateinit var chkAssetsXml: MaterialSwitch
     private lateinit var logAdapter: LogAdapter
@@ -145,6 +158,8 @@ class ApkModeActivity : AppCompatActivity() {
     private var apkDisplayName: String = "app.apk"
     private var lastResultFile: File? = null
     private var lastResultSigned: Boolean = false
+    // v2.3.0: kết quả soát an toàn định dạng gần nhất (báo cáo thống kê)
+    private var lastAudit: FormatSafety.AuditResult? = null
 
     private val sharedMaskPolicy = MaskPolicy(listOf(MaskStyle.BRACE, MaskStyle.BRACKET_HASH))
 
@@ -194,6 +209,9 @@ class ApkModeActivity : AppCompatActivity() {
         btnBuild = findViewById(R.id.btnBuildApk)
         btnShare = findViewById(R.id.btnShareApk)
         btnInstall = findViewById(R.id.btnInstallApk)
+        // v2.3.0 (tính năng 1 + 3): xem trước/chỉnh sửa + báo cáo thống kê
+        btnReview = findViewById(R.id.btnReviewApk)
+        btnStats = findViewById(R.id.btnStatsApk)
         chkBinaryXml = findViewById(R.id.chkBinaryXml)
         chkAssetsXml = findViewById(R.id.chkAssetsXml)
 
@@ -221,6 +239,13 @@ class ApkModeActivity : AppCompatActivity() {
         // v2.1.0: nut xem log loi
         val btnViewLog = findViewById<Button>(R.id.btnViewLog)
         btnViewLog.setOnClickListener { LogViewer.show(this) }
+
+        // v2.3.0: xem trước/chỉnh sửa + báo cáo thống kê
+        btnReview.setOnClickListener {
+            runCatching { startActivity(Intent(this, ReviewActivity::class.java)) }
+                .onFailure { AppLog.e("ApkMode", "Không mở được màn hình xem trước", it) }
+        }
+        btnStats.setOnClickListener { showStatsDialog() }
 
         updateButtons()
         startTick()
@@ -339,6 +364,12 @@ class ApkModeActivity : AppCompatActivity() {
             txtStatus.text = getString(R.string.apk_no_translatable)
             return
         }
+        // v2.3.0 (tính năng 1): mở phiên xem trước/chỉnh sửa cho màn Review
+        ReviewSession.checkpoint = checkpoint
+        ReviewSession.plan = scanned
+        ReviewSession.memory = memory
+        ReviewSession.effectiveSource = effectiveSource
+        ReviewSession.targetLang = targetLang
         state = STATE_READY
         updateButtons()
         txtStatus.text = getString(R.string.apk_ready_fmt, scanned.translatableCount)
@@ -575,6 +606,19 @@ class ApkModeActivity : AppCompatActivity() {
     private suspend fun runBuild(module: ApkModule, p: ApkScanPlan) {
         withContext(Dispatchers.IO) { checkpoint.flush() }
 
+        // v2.3.0 (tính năng 4): SOÁT AN TOÀN ĐỊNH DẠNG trước khi ghi vào APK —
+        // bắt cả bản dịch người dùng sửa tay (placeholder hỏng, quá dài…)
+        txtStatus.text = getString(R.string.audit_running)
+        val audit = withContext(Dispatchers.IO) {
+            FormatSafety.audit(p.units, { checkpoint.get(it) }, effectiveSource, targetLang)
+        }
+        lastAudit = audit
+        ReviewSession.lastAuditSummary = audit.summaryLine()
+        AppLog.i("ApkMode", "An toàn định dạng: " + audit.summaryLine())
+        if (audit.errorCount > 0) {
+            AppLog.w("ApkMode", "QA giữ bản gốc cho " + audit.errorCount + " bản dịch vi phạm bất biến")
+        }
+
         txtStatus.text = getString(R.string.apk_applying)
         val applied = withContext(Dispatchers.IO) {
             ApkWriter.applyTranslations(module, p, checkpoint)
@@ -640,15 +684,85 @@ class ApkModeActivity : AppCompatActivity() {
         txtStatus.text = getString(R.string.apk_done_short, doneCount.get())
         val dlNote = if (android.os.Build.VERSION.SDK_INT >= 29)
             getString(R.string.apk_done_downloads) else ""
+        // v2.3.0: nhắc kết quả soát định dạng trong hộp thoại hoàn tất
+        val auditNote = if (audit.flaggedCount > 0)
+            "\n\n" + getString(
+                R.string.audit_note_fmt,
+                audit.flaggedCount, audit.errorCount, audit.warnCount
+            ) else ""
         AlertDialog.Builder(this)
             .setTitle(R.string.apk_done_title)
             .setMessage(
                 getString(R.string.apk_done_fmt, applied.arsc + applied.xml + applied.assets, finalFile.name) +
+                        auditNote +
                         "\n\n" +
                         (if (signed != null) getString(R.string.apk_sign_ok) else getString(R.string.apk_sign_fail_fmt, "?")) +
                         dlNote
             )
             .setPositiveButton(android.R.string.ok, null)
+            .show()
+    }
+
+    // ------------------------------------------------------------------
+    // v2.3.0 (tính năng 3): báo cáo thống kê theo nguồn dịch
+    // ------------------------------------------------------------------
+    private fun showStatsDialog() {
+        val sb = StringBuilder()
+        sb.append(getString(R.string.stats_total_fmt, totalUnits)).append('\n')
+        sb.append(getString(R.string.stats_done_fmt, doneCount.get())).append('\n')
+        sb.append(getString(R.string.stats_kept_fmt, keptCount.get())).append('\n')
+        sb.append(getString(R.string.stats_fail_fmt, failCount.get()))
+
+        val elapsedMs = System.currentTimeMillis() - startTime
+        val translatedNow = (doneCount.get() - baselineDone).coerceAtLeast(0)
+        if (startTime > 0 && elapsedMs > 3000 && translatedNow > 0) {
+            val rate = (translatedNow * 60000 / elapsedMs).toInt()
+            sb.append('\n').append(getString(R.string.stats_time_fmt, formatDuration(elapsedMs / 60000f), rate))
+        }
+
+        // Nguồn bản dịch (tính năng 9 + nền thống kê của Batch 1)
+        val stats = TranslateStats.snapshot()
+        if (stats.isNotEmpty()) {
+            sb.append("\n\n").append(getString(R.string.stats_source_title)).append('\n')
+            stats[ProviderChain.TAG_MEMORY]?.let {
+                sb.append(getString(R.string.stats_source_fmt, getString(R.string.stats_source_memory), it)).append('\n')
+            }
+            stats[ProviderChain.TAG_MLKIT]?.let {
+                sb.append(getString(R.string.stats_source_fmt, getString(R.string.stats_source_mlkit), it)).append('\n')
+            }
+            val dictSaves = MlKitTranslator.dictionarySaves.get()
+            if (dictSaves > 0) {
+                sb.append(getString(R.string.stats_source_fmt, getString(R.string.stats_source_dict), dictSaves)).append('\n')
+            }
+            stats["miss"]?.let {
+                sb.append(getString(R.string.stats_source_fmt, getString(R.string.stats_source_miss), it)).append('\n')
+            }
+        }
+
+        // Bộ nhớ dịch (Room)
+        val memSize = runCatching { memory.size() }.getOrDefault(0)
+        if (memSize > 0) {
+            sb.append('\n').append(getString(R.string.stats_memory_db_fmt, memSize))
+        }
+
+        // An toàn định dạng (tính năng 4)
+        lastAudit?.let { audit ->
+            sb.append('\n').append(getString(R.string.stats_audit_fmt, audit.summaryLine()))
+        }
+
+        val reportText = sb.toString()
+        AlertDialog.Builder(this)
+            .setTitle(R.string.stats_title)
+            .setMessage(reportText)
+            .setPositiveButton(android.R.string.ok, null)
+            .setNegativeButton(R.string.stats_share) { _, _ ->
+                runCatching {
+                    val send = Intent(Intent.ACTION_SEND)
+                    send.type = "text/plain"
+                    send.putExtra(Intent.EXTRA_TEXT, reportText)
+                    startActivity(Intent.createChooser(send, getString(R.string.stats_share)))
+                }.onFailure { AppLog.e("ApkMode", "Chia sẻ báo cáo thất bại", it) }
+            }
             .show()
     }
 
@@ -810,6 +924,11 @@ class ApkModeActivity : AppCompatActivity() {
         val showResult = state == STATE_DONE && lastResultFile != null
         btnShare.visibility = if (showResult) Button.VISIBLE else Button.GONE
         btnInstall.visibility = if (showResult && lastResultSigned) Button.VISIBLE else Button.GONE
+        // v2.3.0: xem trước có sẵn sau khi quét; thống kê có sau khi đã dịch
+        btnReview.visibility = if (plan != null && state in intArrayOf(STATE_READY, STATE_RUNNING, STATE_PAUSED, STATE_STOPPED, STATE_DONE))
+            Button.VISIBLE else Button.GONE
+        btnStats.visibility = if (plan != null && state in intArrayOf(STATE_RUNNING, STATE_PAUSED, STATE_STOPPED, STATE_DONE))
+            Button.VISIBLE else Button.GONE
     }
 
     override fun onPause() {
@@ -825,5 +944,7 @@ class ApkModeActivity : AppCompatActivity() {
         bgScope.cancel()
         runCatching { apkModule?.destroy() }
         apkModule = null
+        // v2.3.0: đóng phiên xem trước/chỉnh sửa
+        ReviewSession.clear()
     }
 }
