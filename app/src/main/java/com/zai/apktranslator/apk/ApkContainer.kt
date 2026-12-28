@@ -57,7 +57,9 @@ object ApkContainer {
 
         val baseName = findBase(zf, apkEntries)
             ?: apkEntries.first().name // không xác định được — lấy entry đầu
-        AppLog.i("Container", "APK container: " + apkEntries.size + " file, base=" + baseName)
+        // AppLog bọc runCatching: trên JVM test android.util.Log không có —
+        // LOG KHÔNG BAO GIỜ được làm chết logic container
+        runCatching { AppLog.i("Container", "APK container: " + apkEntries.size + " file, base=" + baseName) }
         return Result.Container(source, apkEntries, baseName)
     }
 
@@ -103,7 +105,7 @@ object ApkContainer {
                 out.outputStream().use { output -> input.copyTo(output) }
             }
         }
-        AppLog.i("Container", "Đã giải nén base: " + container.baseName + " (" + out.length() + " byte)")
+        runCatching { AppLog.i("Container", "Đã giải nén base: " + container.baseName + " (" + out.length() + " byte)") }
         return out
     }
 
@@ -155,11 +157,13 @@ object ApkContainer {
                 }
             }
         }
-        AppLog.i(
-            "Container",
-            "Đóng gói lại container: " + outFile.name + " (" + outFile.length() +
-                " byte, base=" + container.baseName + " đã dịch, split giữ nguyên)"
-        )
+        runCatching {
+            AppLog.i(
+                "Container",
+                "Đóng gói lại container: " + outFile.name + " (" + outFile.length() +
+                    " byte, base=" + container.baseName + " đã dịch, split giữ nguyên)"
+            )
+        }
     }
 
     /** Tên output cho container: giữ đuôi gốc, thêm "_dich" trước đuôi. */
@@ -206,19 +210,23 @@ object ApkBackup {
                 .format(java.util.Date())
             val dest = File(dir, "${stem}_goc_$stamp$ext")
             source.copyTo(dest, overwrite = false)
-            AppLog.i("Backup", "Đã lưu bản gốc an toàn: " + dest.name +
-                    " (" + dest.length() + " byte) — có thể khôi phục bất kỳ lúc nào")
+            runCatching {
+                AppLog.i("Backup", "Đã lưu bản gốc an toàn: " + dest.name +
+                        " (" + dest.length() + " byte) — có thể khôi phục bất kỳ lúc nào")
+            }
 
             // Giữ tối đa KEEP bản cho cùng prefix "<stem>_goc_"
             val sameStem = dir.listFiles { f -> f.name.startsWith("${stem}_goc_") }
                 ?.sortedByDescending { it.lastModified() } ?: emptyList()
             for (old in sameStem.drop(KEEP)) {
-                runCatching { old.delete() }
-                AppLog.i("Backup", "Xóa backup cũ: " + old.name)
+                runCatching {
+                    old.delete()
+                    AppLog.i("Backup", "Xóa backup cũ: " + old.name)
+                }
             }
             dest
         }.onFailure {
-            AppLog.e("Backup", "Backup bản gốc thất bại (không ảnh hưởng lượt dịch)", it)
+            runCatching { AppLog.e("Backup", "Backup bản gốc thất bại (không ảnh hưởng lượt dịch)", it) }
         }.getOrNull()
     }
 

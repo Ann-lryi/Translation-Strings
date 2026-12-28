@@ -61,7 +61,7 @@ class ApkContainerTest {
     }
 
     @Test
-    fun `XAPK có base.apk + split — nhận diện container và chọn đúng base`() {
+    fun `XAPK có base apk + split — nhận diện container và chọn đúng base`() {
         val container = tmp.newFile("game.xapk")
         zipOf(
             container,
@@ -81,7 +81,7 @@ class ApkContainerTest {
     }
 
     @Test
-    fun `APKS của BundleTool (splits/base.apk) — chọn đúng base`() {
+    fun `APKS của BundleTool (splits base apk) — chọn đúng base`() {
         val container = tmp.newFile("bundle.apks")
         zipOf(
             container,
@@ -97,7 +97,7 @@ class ApkContainerTest {
     }
 
     @Test
-    fun `không có base.apk tên tường minh — chọn APK chứa resources.arsc`() {
+    fun `không có tên tường minh — chọn APK chứa resources arsc`() {
         val container = tmp.newFile("multi.apkm")
         zipOf(
             container,
@@ -172,7 +172,7 @@ class ApkContainerTest {
     }
 
     @Test
-    fun `repack giữ nguyên entry STORED (size/crc đúng chuẩn)`() {
+    fun `repack giữ nguyên entry STORED với size và crc đúng chuẩn`() {
         val container = tmp.newFile("game.xapk")
         val bigRaw = ByteArray(64 * 1024) { (it % 251).toByte() }
         zipOf(
