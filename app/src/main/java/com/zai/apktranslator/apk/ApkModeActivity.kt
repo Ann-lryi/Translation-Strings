@@ -15,6 +15,8 @@ import androidx.recyclerview.widget.RecyclerView
 import com.google.android.material.materialswitch.MaterialSwitch
 import com.google.android.material.progressindicator.LinearProgressIndicator
 import com.reandroid.apk.ApkModule
+import com.zai.apktranslator.apk.ApkBackup
+import com.zai.apktranslator.apk.ApkContainer
 import com.zai.apktranslator.apk.ApkOutput
 import com.zai.apktranslator.apk.ApkScanBuilder
 import com.zai.apktranslator.apk.ApkScanPlan
@@ -83,7 +85,7 @@ import java.util.concurrent.atomic.AtomicInteger
  * chu Han; log thoi gian quet + toc do dich chuoi/phut.
  *
  * v2.3.0 — BO NHO DICH + CHUOI NHA CUNG CAP + XEM TRUOC/SUA TAY + SOAT DINH
- * DANG + BAO CAO THONG KE + SONG SONG + DICH NEN:
+ * DANG + BAO CAO THONG KE + SONG SONG + DICH NEN + CONTAINER + BACKUP:
  *  - Moi worker dich qua ProviderChain [bo nho dich (Room) -> AI ML Kit];
  *    ket qua AI duoc ghi nguoc vao bo nen APK/phien ban sau chua chuoi giong
  *    het tra ngay khong can AI.
@@ -93,11 +95,14 @@ import java.util.concurrent.atomic.AtomicInteger
  *    hong placeholder/tha, canh bao do dai bat thuong.
  *  - Nut "Bao cao thong ke" (tinh nang 3): tong hop theo nguon dich
  *    (bo nho / AI / tu dien), QA, toc do, bo nho dich.
- *  - Tinh nang 12: quet the lÕ qua ApkScanBuilder — tai mo hinh AI SONG SONG
+ *  - Tinh nang 12: quet theo lo qua ApkScanBuilder — tai mo hinh AI SONG SONG
  *    voi phan quet (lap tuc sau lo arsc dau); nguon auto cung nhan dien
  *    song song. Chieu be dien (WorkManager) quet va dich chay dong thoi.
  *  - Tinh nang 11: nut "Dich trong nen" giao toan bo pipeline cho
  *    ApkTranslateWorker (thong bao tien trinh + ETA, thoat app van chay).
+ *  - Tinh nang 5: XAPK/APKS/APKM — chi dich file base, split giu nguyen,
+ *    dong goi lai container (ket qua cai bang SAI/MT Manager).
+ *  - Tinh nang 15: backup ban goc TRUOC khi dich (filesDir/backup/, giu 3 ban).
  */
 class ApkModeActivity : AppCompatActivity() {
 
@@ -171,6 +176,8 @@ class ApkModeActivity : AppCompatActivity() {
     private var apkDisplayName: String = "app.apk"
     private var lastResultFile: File? = null
     private var lastResultSigned: Boolean = false
+    // v2.3.0 (tính năng 5): container XAPK/APKS đang xử lý (null = APK thường)
+    @Volatile private var containerInfo: ApkContainer.Result.Container? = null
     // v2.3.0: kết quả soát an toàn định dạng gần nhất (báo cáo thống kê)
     private var lastAudit: FormatSafety.AuditResult? = null
 
@@ -311,11 +318,23 @@ class ApkModeActivity : AppCompatActivity() {
             dir.listFiles()?.forEach { it.delete() }
             val name = queryDisplayName(uri) ?: "app.apk"
             apkDisplayName = name
-            val target = File(dir, "input.apk")
+            val picked = File(dir, "picked.apk")
             contentResolver.openInputStream(uri)?.use { input ->
-                target.outputStream().use { output -> input.copyTo(output) }
+                picked.outputStream().use { output -> input.copyTo(output) }
             } ?: throw IllegalStateException("Khong doc duoc tep da chon")
-            target
+            // v2.3.0 (tính năng 15): backup bản gốc TRƯỚC khi làm gì khác —
+            // luôn có thể khôi phục (filesDir/backup/, giữ 3 bản mới nhất)
+            ApkBackup.backup(this@ApkModeActivity, picked, name)
+            // v2.3.0 (tính năng 5): XAPK/APKS/APKM = zip chứa nhiều .apk —
+            // chỉ dịch file base, các split giữ nguyên và đóng gói lại sau
+            containerInfo = when (val inspected = ApkContainer.inspect(picked)) {
+                is ApkContainer.Result.Plain -> null
+                is ApkContainer.Result.Container -> {
+                    ApkContainer.extractBase(inspected, dir)
+                    inspected
+                }
+            }
+            if (containerInfo != null) File(dir, "base_input.apk") else picked
         }
         apkWorkFile = work
         AppLog.i("ApkMode", "Sao chép input.apk xong: " + work.length() + " byte")
@@ -726,15 +745,27 @@ class ApkModeActivity : AppCompatActivity() {
             }.getOrNull()
         }
         val resultFile = signed ?: outUnsigned
-        val resultName = ApkOutput.outputName(apkDisplayName, signed != null)
+        // v2.3.0 (tính năng 5): đóng container lại với base đã dịch —
+        // split/manifest/icon giữ nguyên byte như bản gốc
+        val deliverable = withContext(Dispatchers.IO) {
+            val c = containerInfo
+            if (c != null) {
+                val out = File(ApkOutput.workDir(this@ApkModeActivity), "container_out")
+                ApkContainer.repack(c, resultFile, out)
+                out
+            } else resultFile
+        }
+        val resultName = if (containerInfo != null) ApkContainer.outputName(apkDisplayName)
+            else ApkOutput.outputName(apkDisplayName, signed != null)
         val finalFile = withContext(Dispatchers.IO) {
             val dest = File(ApkOutput.resultDir(this@ApkModeActivity), resultName)
             if (dest.exists()) dest.delete()
-            resultFile.copyTo(dest, overwrite = true)
+            deliverable.copyTo(dest, overwrite = true)
             dest
         }
         lastResultFile = finalFile
-        lastResultSigned = signed != null
+        // container không cài trực tiếp được (cần trình cài split) — chỉ cho chia sẻ
+        lastResultSigned = signed != null && containerInfo == null
 
         AppLog.i("ApkMode", "Kết quả: " + finalFile.name + " (" + finalFile.length() +
                 " byte, ký=" + (signed != null) + ")")
