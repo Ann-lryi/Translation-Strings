@@ -80,8 +80,8 @@ class FuzzyMatchTest {
     @Test
     fun `placeholder khác nhau thì không tương thích định dạng`() {
         assertFalse(FuzzyMatch.formatCompatible("Enter %d digits", "Enter %s digits"))
-        assertFalse(FuzzyMatch.formatCompatible("Choose %1$s", "Choose %2$s"))
-        assertTrue(FuzzyMatch.formatCompatible("Choose %1$s of %2$d", "Choose %1$s of %2$d"))
+        assertFalse(FuzzyMatch.formatCompatible("Choose %1\$s", "Choose %2\$s"))
+        assertTrue(FuzzyMatch.formatCompatible("Choose %1\$s of %2\$d", "Choose %1\$s of %2\$d"))
     }
 
     @Test
