@@ -1,5 +1,6 @@
 package com.zai.apktranslator.translate
 
+import com.zai.apktranslator.core.FuzzyMatch
 import com.zai.apktranslator.store.TranslationMemory
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicInteger
@@ -60,6 +61,28 @@ class MemoryBackedTranslator(
 }
 
 /**
+ * v2.4.0 — SO KHỚP MỜ NHƯ MỘT NHÀ CUNG CẤP (học ý tưởng TM chuyên nghiệp).
+ * Chạy SAU tra exact, TRƯỚC AI: chuỗi chỉ khác chút ít giữa các phiên bản APK
+ * ("Settings" vs "Settings!", "Save changes" vs "Save change") được phục vụ
+ * bằng bản dịch đã chấm của chuỗi gần giống nhất — KHÔNG cần gọi AI, nhanh
+ * hơn và nhất quán hơn. An toàn: bắt buộc cùng hồ sơ placeholder/thẻ XML,
+ * ngưỡng tương đồng 0.92 (Jaro-Winkler + Levenshtein chuẩn hoá).
+ */
+class FuzzyMemoryTranslator(
+    private val memory: TranslationMemory,
+    private val sourceTag: String,
+    private val targetTag: String,
+    private val threshold: Double = FuzzyMatch.DEFAULT_THRESHOLD
+) : TextTranslator {
+    override val sourceLang: String get() = sourceTag
+
+    override suspend fun translate(text: String): String? =
+        memory.lookupFuzzy(sourceTag, targetTag, text, threshold)
+
+    override fun close() {}
+}
+
+/**
  * v2.3.0 — CHUỖI NHÀ CUNG CẤP DỊCH (tính năng 9 — kiến trúc fallback).
  *
  * Thử lần lượt từng nhà cung cấp theo THỨ TỰ khai báo; nhà cung cấp đầu tiên
@@ -67,6 +90,9 @@ class MemoryBackedTranslator(
  *
  *   [memory]  Bộ nhớ dịch (Room DB) — trả NGAY bản dịch chuẩn đã ghi từ các
  *             lượt trước, đảm bảo nhất quán giữa các phiên bản APK;
+ *   [memory-fuzzy] (v2.4.0) So khớp mờ — bản dịch của chuỗi GẦN GIỐNG (Jaro-
+ *             Winkler/Levenshtein ≥ 0.92, cùng hồ sơ placeholder/thẻ) đã được
+ *             ghi trước đây — không cần AI, không tốn thời gian;
  *   [mlkit]   AI on-device ML Kit — bên trong đã có lưới an toàn từ điển
  *             offline 1303 mục (ZhDictionary) cho chuỗi Han khi dịch về Việt.
  *   [lingva]  (v2.4.0) Lingva — Google Translate proxy MIỄN PHÍ, không cần
@@ -113,6 +139,8 @@ class ProviderChain(
 
     companion object {
         const val TAG_MEMORY = "memory"
+        // v2.4.0 — so khớp mờ: nguồn riêng để thống kê không lẫn exact hit
+        const val TAG_FUZZY = "memory-fuzzy"
         const val TAG_MLKIT = "mlkit"
         // v2.4.0 — nguồn online học từ playtranslate:
         // lingva = Google Translate proxy miễn phí (không key);
@@ -121,8 +149,8 @@ class ProviderChain(
         const val TAG_AI = "ai"
 
         /**
-         * Tạo chuỗi chuẩn dùng cho pipeline APK: bộ nhớ dịch -> AI ML Kit.
-         * [zh] = true thì cặp nguồn là "zh" (đường dịch Trung riêng).
+         * Tạo chuỗi chuẩn dùng cho pipeline APK: bộ nhớ dịch -> so khớp mờ
+         * -> AI ML Kit. [zh] = true thì cặp nguồn là "zh" (đường dịch Trung riêng).
          */
         fun standard(
             memory: TranslationMemory,
@@ -134,6 +162,7 @@ class ProviderChain(
             targetTag = target,
             providers = listOf(
                 TAG_MEMORY to MemoryBackedTranslator(memory, source, target),
+                TAG_FUZZY to FuzzyMemoryTranslator(memory, source, target),
                 TAG_MLKIT to mlKit
             ),
             memory = memory

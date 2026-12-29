@@ -53,6 +53,17 @@ interface TranslationDao {
     @Query("SELECT * FROM translation_memory ORDER BY updatedAt DESC LIMIT :limit")
     fun recent(limit: Int): List<TranslationRecord>
 
+    /**
+     * v2.4.0 — ứng viên SO KHỚP MỜ của một cặp ngôn ngữ: các bản dịch đã có
+     * bản gốc (original != ''), mới nhất trước, giới hạn số dòng để tra mờ
+     * vẫn nhanh trên APK hàng nghìn chuỗi.
+     */
+    @Query(
+        "SELECT * FROM translation_memory WHERE sourceLang = :source AND targetLang = :target " +
+            "AND original != '' ORDER BY updatedAt DESC LIMIT :limit"
+    )
+    fun candidatesForPair(source: String, target: String, limit: Int): List<TranslationRecord>
+
     @Query("DELETE FROM translation_memory")
     fun clearAll()
 }
@@ -91,13 +102,18 @@ class RoomTranslationMemoryStore(private val dao: TranslationDao) : MemoryStore 
     override fun get(key: String): String? = runCatching { dao.findTranslation(key) }.getOrNull()
 
     override fun put(key: String, value: String) {
+        putWithOriginal(key, value, "")
+    }
+
+    override fun putWithOriginal(key: String, value: String, original: String) {
         val now = System.currentTimeMillis()
         val langs = extractLangs(key)
         runCatching {
             dao.insert(
                 TranslationRecord(
                     key = key,
-                    original = "", // nội dung gốc nằm trong khóa (hash) — không cần lưu trùng
+                    // v2.4.0: lưu cả bản gốc — nền cho so khớp mờ giữa các phiên bản APK
+                    original = original,
                     translation = value,
                     sourceLang = langs.first,
                     targetLang = langs.second,
@@ -107,6 +123,11 @@ class RoomTranslationMemoryStore(private val dao: TranslationDao) : MemoryStore 
             )
         }
     }
+
+    override fun candidates(sourceLang: String, targetLang: String, limit: Int): List<Pair<String, String>> =
+        runCatching {
+            dao.candidatesForPair(sourceLang, targetLang, limit).map { it.key to it.original }
+        }.getOrDefault(emptyList())
 
     override fun size(): Int = runCatching { dao.count() }.getOrDefault(0)
     override fun clear() = runCatching { dao.clearAll() }.getOrDefault(Unit)
