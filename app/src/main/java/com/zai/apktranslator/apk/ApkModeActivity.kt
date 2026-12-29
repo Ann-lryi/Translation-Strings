@@ -32,9 +32,11 @@ import com.zai.apktranslator.qa.QaReport
 import com.zai.apktranslator.log.AppLog
 import com.zai.apktranslator.log.LogViewer
 import com.zai.apktranslator.store.CheckpointStore
+import com.zai.apktranslator.store.SettingsStore
 import com.zai.apktranslator.store.TranslationMemory
 import com.zai.apktranslator.translate.ProviderChain
 import com.zai.apktranslator.translate.TranslateStats
+import com.zai.apktranslator.translate.onlineHttpClient
 import com.zai.apktranslator.translate.Cjk
 import com.zai.apktranslator.translate.LanguageCatalog
 import com.zai.apktranslator.translate.LanguageDetector
@@ -103,6 +105,10 @@ import java.util.concurrent.atomic.AtomicInteger
  *  - Tinh nang 5: XAPK/APKS/APKM — chi dich file base, split giu nguyen,
  *    dong goi lai container (ket qua cai bang SAI/MT Manager).
  *  - Tinh nang 15: backup ban goc TRUOC khi dich (filesDir/backup/, giu 3 ban).
+ *
+ * v2.4.0 — CHUỖI ĐẦY ĐỦ 5 LỚP (học từ playtranslate): moi worker dich qua
+ *  ProviderChain [bo nho -> khớp mờ -> ML Kit -> Lingva -> AI] theo cài đặt
+ *  backend (SettingsStore/DataStore). Không bật gì = y hệt offline cũ.
  */
 class ApkModeActivity : AppCompatActivity() {
 
@@ -521,6 +527,12 @@ class ApkModeActivity : AppCompatActivity() {
     private suspend fun runWorkers(p: ApkScanPlan) {
         val report = QaReport()
 
+        // v2.4.0: ảnh chụp cài đặt backend online một lần cho cả lượt — mọi
+        // worker dùng chung ảnh chụp này (đổi cài đặt giữa chừng không ảnh
+        // hưởng lượt đang chạy). OkHttpClient dùng chung connection pool.
+        val online = SettingsStore(this).snapshot()
+        val http = onlineHttpClient()
+
         totalUnits = p.translatableCount
         progressBar.isIndeterminate = false
         progressBar.max = 100
@@ -565,12 +577,14 @@ class ApkModeActivity : AppCompatActivity() {
                     val zhTranslator = if (hasHan) MlKitTranslator("zh", targetLang) else null
                     // v2.3.0 (tính năng 9): chuỗi nhà cung cấp bộ nhớ -> AI —
                     // mỗi worker có AI riêng (client ML Kit) nhưng CHUNG bộ nhớ dịch
+                    // v2.4.0: chuỗi đầy đủ 5 lớp theo cài đặt (bộ nhớ -> khớp mờ
+                    // -> ML Kit -> Lingva -> AI) — nguồn online chỉ có khi bật
                     val engine = TranslationEngine(
-                        ProviderChain.standard(memory, effectiveSource, targetLang, translator),
+                        ProviderChain.standardOnline(memory, effectiveSource, targetLang, translator, online, http),
                         maskPolicy = sharedMaskPolicy,
                         qaSink = report,
                         zhTranslator = zhTranslator?.let {
-                            ProviderChain.standard(memory, "zh", targetLang, it)
+                            ProviderChain.standardOnline(memory, "zh", targetLang, it, online, http)
                         },
                         targetLang = targetLang
                     )
@@ -638,11 +652,11 @@ class ApkModeActivity : AppCompatActivity() {
                         val zhTranslator = if (hasHan) MlKitTranslator("zh", targetLang) else null
                         // v2.3.0: sweep cũng đi qua chuỗi nhà cung cấp (bộ nhớ -> AI)
                         val engine = TranslationEngine(
-                            ProviderChain.standard(memory, effectiveSource, targetLang, translator),
+                            ProviderChain.standardOnline(memory, effectiveSource, targetLang, translator, online, http),
                             maskPolicy = sharedMaskPolicy,
                             qaSink = report,
                             zhTranslator = zhTranslator?.let {
-                                ProviderChain.standard(memory, "zh", targetLang, it)
+                                ProviderChain.standardOnline(memory, "zh", targetLang, it, online, http)
                             },
                             targetLang = targetLang
                         )
@@ -829,12 +843,21 @@ class ApkModeActivity : AppCompatActivity() {
             stats[ProviderChain.TAG_MEMORY]?.let {
                 sb.append(getString(R.string.stats_source_fmt, getString(R.string.stats_source_memory), it)).append('\n')
             }
+            stats[ProviderChain.TAG_FUZZY]?.let {
+                sb.append(getString(R.string.stats_source_fmt, getString(R.string.stats_source_fuzzy), it)).append('\n')
+            }
             stats[ProviderChain.TAG_MLKIT]?.let {
                 sb.append(getString(R.string.stats_source_fmt, getString(R.string.stats_source_mlkit), it)).append('\n')
             }
             val dictSaves = MlKitTranslator.dictionarySaves.get()
             if (dictSaves > 0) {
                 sb.append(getString(R.string.stats_source_fmt, getString(R.string.stats_source_dict), dictSaves)).append('\n')
+            }
+            stats[ProviderChain.TAG_LINGVA]?.let {
+                sb.append(getString(R.string.stats_source_fmt, getString(R.string.stats_source_lingva), it)).append('\n')
+            }
+            stats[ProviderChain.TAG_AI]?.let {
+                sb.append(getString(R.string.stats_source_fmt, getString(R.string.stats_source_ai), it)).append('\n')
             }
             stats["miss"]?.let {
                 sb.append(getString(R.string.stats_source_fmt, getString(R.string.stats_source_miss), it)).append('\n')
