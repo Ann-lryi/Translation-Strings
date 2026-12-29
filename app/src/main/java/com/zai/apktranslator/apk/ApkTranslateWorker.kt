@@ -22,16 +22,20 @@ import com.zai.apktranslator.core.TranslatableUnit
 import com.zai.apktranslator.log.AppLog
 import com.zai.apktranslator.qa.QaReport
 import com.zai.apktranslator.store.CheckpointStore
+import com.zai.apktranslator.store.OnlineSettings
+import com.zai.apktranslator.store.SettingsStore
 import com.zai.apktranslator.store.TranslationMemory
 import com.zai.apktranslator.translate.Cjk
 import com.zai.apktranslator.translate.MlKitTranslator
 import com.zai.apktranslator.translate.ProviderChain
 import com.zai.apktranslator.translate.TranslationEngine
+import com.zai.apktranslator.translate.onlineHttpClient
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import okhttp3.OkHttpClient
 import java.io.File
 import java.util.concurrent.ConcurrentLinkedQueue
 import java.util.concurrent.atomic.AtomicBoolean
@@ -50,6 +54,10 @@ import java.util.concurrent.atomic.AtomicInteger
  * ProviderChain bộ nhớ->AI, ApkWriter, ApkSignerUtil) — cùng chuẩn 6 worker
  * như chế độ tương tác; checkpoint + bộ nhớ dịch chia sẻ nên tiến độ và bản
  * dịch đã dùng lại được giữa 2 chế độ.
+ *
+ * v2.4.0 — chuỗi nhà cung cấp ĐẦY ĐỦ 5 LỚP theo cài đặt backend (học từ
+ * playtranslate): bộ nhớ -> khớp mờ -> ML Kit -> Lingva -> AI. Không cấu
+ * hình gì = y hệt chuỗi offline cũ.
  */
 class ApkTranslateWorker(
     appContext: Context,
@@ -110,7 +118,12 @@ class ApkTranslateWorker(
     }
 
     /** Bộ dịch zh tạo LƯỜI — chỉ tải mô hình khi thực sự gặp chữ Han. */
-    private class LazyZhTranslator(private val target: String, private val memory: TranslationMemory) :
+    private class LazyZhTranslator(
+        private val target: String,
+        private val memory: TranslationMemory,
+        private val online: OnlineSettings,
+        private val http: OkHttpClient
+    ) :
         com.zai.apktranslator.translate.TextTranslator {
         private var inner: MlKitTranslator? = null
 
@@ -122,7 +135,7 @@ class ApkTranslateWorker(
                     it.ensureModels()
                 }
             }
-            return ProviderChain.standard(memory, "zh", target, inner!!).translate(text)
+            return ProviderChain.standardOnline(memory, "zh", target, inner!!, online, http).translate(text)
         }
 
         override fun close() {
@@ -180,6 +193,11 @@ class ApkTranslateWorker(
         val checkpoint = CheckpointStore(context)
         val memory = TranslationMemory.open(context)
         val effectiveSource = source
+
+        // v2.4.0: ảnh chụp cài đặt backend online cho cả lượt dịch nền (học từ
+        // playtranslate — nguồn online chỉ có khi người dùng bật/cấu hình)
+        val online = SettingsStore(context).snapshot()
+        val http = onlineHttpClient()
 
         // 1. Sao chép APK vào vùng làm việc (đường dẫn cục bộ hoặc SAF URI)
         val work = withContext(Dispatchers.IO) {
@@ -252,9 +270,9 @@ class ApkTranslateWorker(
             repeat(WORKERS) {
                 launch(Dispatchers.IO) {
                     val translator = MlKitTranslator(effectiveSource, target)
-                    val lazyZh = LazyZhTranslator(target, memory)
+                    val lazyZh = LazyZhTranslator(target, memory, online, http)
                     val engine = TranslationEngine(
-                        ProviderChain.standard(memory, effectiveSource, target, translator),
+                        ProviderChain.standardOnline(memory, effectiveSource, target, translator, online, http),
                         maskPolicy = com.zai.apktranslator.translate.MaskPolicy(
                             listOf(
                                 com.zai.apktranslator.translate.MaskStyle.BRACE,
@@ -302,7 +320,7 @@ class ApkTranslateWorker(
                     launch(Dispatchers.IO) {
                         val translator = MlKitTranslator(effectiveSource, target)
                         val engine = TranslationEngine(
-                            ProviderChain.standard(memory, effectiveSource, target, translator),
+                            ProviderChain.standardOnline(memory, effectiveSource, target, translator, online, http),
                             targetLang = target
                         )
                         try {

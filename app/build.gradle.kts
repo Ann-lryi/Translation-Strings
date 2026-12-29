@@ -17,8 +17,8 @@ android {
         applicationId = "com.zai.apktranslator"
         minSdk = 24
         targetSdk = 34
-        versionCode = 17
-        versionName = "2.3.0"
+        versionCode = 18
+        versionName = "2.4.0"
     }
 
     buildTypes {
