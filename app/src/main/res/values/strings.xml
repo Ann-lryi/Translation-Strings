@@ -147,8 +147,11 @@
     <string name="stats_source_title">Nguồn bản dịch của lượt này:</string>
     <string name="stats_source_fmt">• %1$s: %2$d đoạn</string>
     <string name="stats_source_memory">Bộ nhớ dịch (tái sử dụng)</string>
+    <string name="stats_source_fuzzy">So khớp mờ (bản dịch gần giống)</string>
     <string name="stats_source_mlkit">AI on-device (ML Kit)</string>
     <string name="stats_source_dict">Từ điển offline cứu box</string>
+    <string name="stats_source_lingva">Lingva (online miễn phí)</string>
+    <string name="stats_source_ai">AI endpoint (OpenAI-compatible)</string>
     <string name="stats_source_miss">Không dịch được</string>
     <string name="stats_memory_db_fmt">Bộ nhớ dịch đang lưu: %1$d bản dịch (dùng lại cho APK/phiên bản sau)</string>
     <string name="stats_audit_fmt">An toàn định dạng: %1$s</string>

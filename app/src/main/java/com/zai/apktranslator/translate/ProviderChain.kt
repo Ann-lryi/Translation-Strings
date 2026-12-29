@@ -1,7 +1,9 @@
 package com.zai.apktranslator.translate
 
 import com.zai.apktranslator.core.FuzzyMatch
+import com.zai.apktranslator.store.OnlineSettings
 import com.zai.apktranslator.store.TranslationMemory
+import okhttp3.OkHttpClient
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicInteger
 
@@ -167,5 +169,50 @@ class ProviderChain(
             ),
             memory = memory
         )
+
+        /**
+         * v2.4.0 — CHUỖI ĐẦY ĐỦ 5 LỚP THEO CÀI ĐẶT NGƯỜI DÙNG (học từ
+         * playtranslate): bộ nhớ -> khớp mờ -> ML Kit -> Lingva (nếu bật
+         * online) -> AI OpenAI-compatible (nếu đã cấu hình).
+         *
+         * Nguồn online CHỈ xuất hiện khi người dùng bật/cấu hình — không cấu
+         * hình gì thì chuỗi y hệt [standard] (offline-first, nguyên tắc
+         * "không bao giờ chặn" giữ nguyên). Các nhà cung cấp online được tạo
+         * RIÊNG cho từng chuỗi (suy giam độc lập) nhưng DÙNG CHUNG [client]
+         * OkHttpClient — connection pool chia sẻ giữa các worker, tiết kiệm
+         * socket và latency.
+         */
+        fun standardOnline(
+            memory: TranslationMemory,
+            source: String,
+            target: String,
+            mlKit: MlKitTranslator,
+            settings: OnlineSettings,
+            client: OkHttpClient
+        ): ProviderChain {
+            val providers = ArrayList<Pair<String, TextTranslator>>(5)
+            providers.add(TAG_MEMORY to MemoryBackedTranslator(memory, source, target))
+            providers.add(TAG_FUZZY to FuzzyMemoryTranslator(memory, source, target))
+            providers.add(TAG_MLKIT to mlKit)
+            if (settings.onlineEnabled) {
+                providers.add(
+                    TAG_LINGVA to LingvaProvider(settings.lingvaHost, source, target, client)
+                )
+            }
+            if (settings.aiConfigured) {
+                providers.add(
+                    TAG_AI to OpenAiCompatibleProvider(
+                        settings.aiEndpoint, settings.aiApiKey, settings.aiModel,
+                        source, target, client
+                    )
+                )
+            }
+            return ProviderChain(
+                sourceTag = source,
+                targetTag = target,
+                providers = providers,
+                memory = memory
+            )
+        }
     }
 }
