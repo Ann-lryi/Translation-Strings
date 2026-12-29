@@ -3,6 +3,8 @@ plugins {
     alias(libs.plugins.kotlin.android)
     // v2.3.0 — Room cho bộ nhớ dịch (Translation Memory) — cache bền vững
     alias(libs.plugins.ksp)
+    // v2.4.0 — kotlinx.serialization: JSON chuẩn hiện đại (học từ playtranslate)
+    alias(libs.plugins.kotlin.serialization)
 }
 
 android {
@@ -72,10 +74,24 @@ dependencies {
     // v2.3.0 — WORKMANAGER: dich trong nen voi thong bao tien trinh + ETA
     implementation(libs.androidx.work.runtime.ktx)
 
+    // v2.4.0 — OKHTTP + KOTLINX.SERIALIZATION: nhà cung cấp online học từ
+    // playtranslate (Lingva miễn phí + endpoint OpenAI-compatible: OpenAI/
+    // Gemini/DeepSeek/Groq/OpenRouter/Ollama — chỉ đổi URL + key + model)
+    implementation(libs.okhttp)
+    implementation(libs.kotlinx.serialization.json)
+
+    // v2.4.0 — DATASTORE PREFERENCES: lưu cài đặt backend chuẩn hiện đại
+    // (thay SharedPreferences kiểu cũ — Flow-first, an toàn coroutine)
+    implementation(libs.androidx.datastore.preferences)
+
     // v1.6.0: unit test chay tren JVM (khong can thiet bi/emulator) — logic
     // dich/escape aapt/cong QA duoc khoa bang 61 test trong CI
     // v1.8.0: + RepackSafetyTest (an toan dong goi) — workflow CI thuc su chay
     // `gradle test` truoc khi dong goi APK
     testImplementation(libs.junit)
     testImplementation(libs.kotlinx.coroutines.core)
+    // v2.4.0 — coroutines-test: runTest cho unit test bất đồng bộ chuẩn hiện đại
+    testImplementation(libs.kotlinx.coroutines.test)
+    // v2.4.0 — MockWebServer: test nhà cung cấp online KHÔNG cần internet
+    testImplementation(libs.okhttp.mockwebserver)
 }

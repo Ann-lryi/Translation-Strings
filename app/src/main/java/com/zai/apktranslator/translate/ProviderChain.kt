@@ -69,6 +69,10 @@ class MemoryBackedTranslator(
  *             lượt trước, đảm bảo nhất quán giữa các phiên bản APK;
  *   [mlkit]   AI on-device ML Kit — bên trong đã có lưới an toàn từ điển
  *             offline 1303 mục (ZhDictionary) cho chuỗi Han khi dịch về Việt.
+ *   [lingva]  (v2.4.0) Lingva — Google Translate proxy MIỄN PHÍ, không cần
+ *             API key — nguồn online tự gợi ý khi có mạng.
+ *   [ai]      (v2.4.0) Endpoint OpenAI-compatible người dùng cấu hình
+ *             (OpenAI/Gemini/DeepSeek/Groq/OpenRouter/Ollama…).
  *
  * Nguyên tắc an toàn:
  *  - Lỗi của MỘT nhà cung cấp (exception) không làm chết pipeline — bỏ qua
@@ -110,6 +114,11 @@ class ProviderChain(
     companion object {
         const val TAG_MEMORY = "memory"
         const val TAG_MLKIT = "mlkit"
+        // v2.4.0 — nguồn online học từ playtranslate:
+        // lingva = Google Translate proxy miễn phí (không key);
+        // ai     = endpoint OpenAI-compatible người dùng cấu hình
+        const val TAG_LINGVA = "lingva"
+        const val TAG_AI = "ai"
 
         /**
          * Tạo chuỗi chuẩn dùng cho pipeline APK: bộ nhớ dịch -> AI ML Kit.

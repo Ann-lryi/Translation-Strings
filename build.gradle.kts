@@ -5,4 +5,6 @@ plugins {
     alias(libs.plugins.android.application) apply false
     alias(libs.plugins.kotlin.android) apply false
     alias(libs.plugins.ksp) apply false
+    // v2.4.0 — kotlinx.serialization cho DTO của nhà cung cấp online
+    alias(libs.plugins.kotlin.serialization) apply false
 }

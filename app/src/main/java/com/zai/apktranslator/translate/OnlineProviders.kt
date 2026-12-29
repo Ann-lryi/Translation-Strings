@@ -1,0 +1,286 @@
+package com.zai.apktranslator.translate
+
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.Json
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.RequestBody.Companion.toRequestBody
+import java.net.URLEncoder
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
+
+/**
+ * v2.4.0 — NHÀ CUNG CẤP DỊCH ONLINE (học từ kiến trúc playtranslate).
+ *
+ * playtranslate dùng chuỗi backend nhiều tầng: Lingva (Google Translate proxy
+ * MIỄN PHÍ, không cần API key) làm lớp online mặc định, cộng nhiều backend AI
+ * chuẩn OpenAI-compatible (OpenAI, Gemini, DeepSeek, Mistral, Groq, OpenRouter,
+ * Claude, endpoint tự chọn). Áp dụng vào app này:
+ *
+ *  - [LingvaProvider]        — online miễn phí, không key;
+ *  - [OpenAiCompatibleProvider] — 1 class duy nhất dùng được cho MỌI dịch vụ
+ *                              chuẩn OpenAI: chỉ cần người dùng nhập endpoint
+ *                              + API key + model (lưu trong SettingsStore).
+ *
+ * Nguyên tắc an toàn (giống MlKitTranslator):
+ *  - KHÔNG BAO GIỜ ném exception ra ngoài — lỗi mạng/HTTP chỉ trả null để
+ *    chuỗi nhà cung cấp thử nguồn kế tiếp (pipeline không bao giờ chặn).
+ *  - Suy giam thích ứng: 3 lần lỗi liên tiếp thì bỏ qua nguồn này cho phần
+ *    còn lại của lượt dịch (không đốt timeout cho từng chuỗi nữa).
+ *  - Kết quả echo (giống hệt bản gốc) hoặc rỗng coi như thất bại mềm — không
+ *    ghi vào bộ nhớ dịch (giữ quy ước "không lưu kết quả rác").
+ *
+ * Unit test JVM dùng MockWebServer — KHÔNG cần internet trong CI
+ * (app/src/test/.../OnlineProvidersTest.kt).
+ */
+
+/** JSON dùng chung: khoá lạ không làm chết parser (API online hay thêm field). */
+internal val onlineJson = Json {
+    ignoreUnknownKeys = true
+    encodeDefaults = true
+}
+
+/** Tên ngôn ngữ hiển thị cho prompt AI (chất lượng prompt tốt hơn mã 2 chữ). */
+internal val DISPLAY_LANG_NAMES = mapOf(
+    "en" to "English",
+    "vi" to "Vietnamese",
+    "zh" to "Simplified Chinese",
+    "zt" to "Traditional Chinese",
+    "ja" to "Japanese",
+    "ko" to "Korean",
+    "fr" to "French",
+    "de" to "German",
+    "es" to "Spanish",
+    "ru" to "Russian",
+    "th" to "Thai",
+    "pt" to "Portuguese",
+    "it" to "Italian",
+    "id" to "Indonesian",
+    "hi" to "Hindi",
+    "ar" to "Arabic"
+)
+
+internal fun displayName(code: String): String = DISPLAY_LANG_NAMES[code] ?: code
+
+/**
+ * Mã ngôn ngữ ML Kit -> mã Google Translate (Lingva dùng mã Google Translate).
+ * ML Kit: "zh" = Han giản thể, "zt" = Han phồn thể; Google: "zh-CN"/"zh-TW".
+ */
+internal fun lingvaCode(mlKitCode: String): String = when (mlKitCode) {
+    "zh" -> "zh-CN"
+    "zt" -> "zh-TW"
+    else -> mlKitCode
+}
+
+/** Encode văn bản thành 1 phân đoạn URL an toàn (khoảng trắng thành %20). */
+internal fun encodePathSegment(text: String): String =
+    URLEncoder.encode(text, "UTF-8").replace("+", "%20")
+
+// ---------------------------------------------------------------------------
+// Lingva — proxy Google Translate miễn phí, không cần API key
+// ---------------------------------------------------------------------------
+
+@Serializable
+internal data class LingvaResponse(val translation: String? = null)
+
+class LingvaProvider(
+    private val host: String,
+    override val sourceLang: String,
+    private val targetLang: String,
+    private val client: OkHttpClient
+) : TextTranslator {
+
+    private val consecutiveFailures = AtomicInteger(0)
+
+    override suspend fun translate(text: String): String? {
+        if (text.isBlank()) return null
+        // Suy giam: nguồn mạng chết thì đừng đốt timeout từng chuỗi nữa
+        if (consecutiveFailures.get() >= MAX_CONSECUTIVE_FAILURES) return null
+        val result = withContext(Dispatchers.IO) {
+            runCatching {
+                // Host có thể kèm scheme (http:// cho máy tự host) — mặc định https
+                val base = if (host.startsWith("http")) host.trimEnd('/')
+                else "https://$host"
+                val url = "$base/api/v1/" +
+                    lingvaCode(sourceLang) + "/" + lingvaCode(targetLang) + "/" +
+                    encodePathSegment(text)
+                val request = Request.Builder()
+                    .url(url)
+                    .header("Accept", "application/json")
+                    .build()
+                client.newCall(request).execute().use { response ->
+                    check(response.isSuccessful) { "HTTP ${response.code}" }
+                    val body = response.body?.string() ?: error("Thân phản hồi rỗng")
+                    onlineJson.decodeFromString<LingvaResponse>(body).translation
+                }
+            }.getOrNull()
+        } ?: run {
+            consecutiveFailures.incrementAndGet()
+            return null
+        }
+        // Echo / rỗng = thất bại mềm (không đếm lỗi mạng — có thể là tên riêng)
+        if (result.isBlank() || result.trim() == text.trim()) return null
+        consecutiveFailures.set(0)
+        return result
+    }
+
+    override fun close() {
+        runCatching { client.connectionPool.evictAll() }
+    }
+
+    companion object {
+        private const val MAX_CONSECUTIVE_FAILURES = 3
+    }
+}
+
+// ---------------------------------------------------------------------------
+// OpenAI-compatible — 1 provider cho OpenAI / Gemini / DeepSeek / Groq /
+// OpenRouter / Ollama (localhost) / mọi endpoint tự chọn chuẩn OpenAI
+// ---------------------------------------------------------------------------
+
+@Serializable
+internal data class ChatMessage(val role: String, val content: String)
+
+@Serializable
+internal data class ChatCompletionRequest(
+    val model: String,
+    val messages: List<ChatMessage>,
+    val temperature: Double = 0.2
+)
+
+@Serializable
+internal data class ChatCompletionChoice(val message: ChatMessage? = null)
+
+@Serializable
+internal data class ChatCompletionResponse(
+    val choices: List<ChatCompletionChoice> = emptyList()
+)
+
+class OpenAiCompatibleProvider(
+    private val endpoint: String,
+    private val apiKey: String,
+    private val model: String,
+    override val sourceLang: String,
+    private val targetLang: String,
+    private val client: OkHttpClient
+) : TextTranslator {
+
+    private val consecutiveFailures = AtomicInteger(0)
+
+    override suspend fun translate(text: String): String? {
+        if (text.isBlank()) return null
+        // Chưa cấu hình đủ 3 trường -> bỏ qua im lặng (chuỗi dịch vẫn chạy bằng nguồn khác)
+        if (endpoint.isBlank() || apiKey.isBlank() || model.isBlank()) return null
+        if (consecutiveFailures.get() >= MAX_CONSECUTIVE_FAILURES) return null
+        val result = withContext(Dispatchers.IO) {
+            runCatching {
+                val body = onlineJson.encodeToString(
+                    ChatCompletionRequest.serializer(),
+                    ChatCompletionRequest(
+                        model = model,
+                        messages = listOf(
+                            ChatMessage(role = "system", content = systemPrompt()),
+                            ChatMessage(role = "user", content = text)
+                        )
+                    )
+                )
+                val request = Request.Builder()
+                    .url(chatCompletionsUrl())
+                    .header("Authorization", "Bearer $apiKey")
+                    .header("Content-Type", "application/json")
+                    .post(body.toRequestBody("application/json".toMediaType()))
+                    .build()
+                client.newCall(request).execute().use { response ->
+                    check(response.isSuccessful) { "HTTP ${response.code}" }
+                    val raw = response.body?.string() ?: error("Thân phản hồi rỗng")
+                    val parsed = onlineJson.decodeFromString<ChatCompletionResponse>(raw)
+                    parsed.choices.firstOrNull()?.message?.content
+                }
+            }.getOrNull()
+        } ?: run {
+            consecutiveFailures.incrementAndGet()
+            return null
+        }
+        val cleaned = cleanModelOutput(result)
+        if (cleaned.isBlank() || cleaned.trim() == text.trim()) return null
+        consecutiveFailures.set(0)
+        return cleaned
+    }
+
+    override fun close() {
+        runCatching { client.connectionPool.evictAll() }
+    }
+
+    /**
+     * Endpoint người dùng nhập: chấp nhận cả dạng gốc (https://api.../v1)
+     * lẫn dạng đủ (…/v1/chat/completions) — tự chuẩn hoá.
+     */
+    internal fun chatCompletionsUrl(): String {
+        val trimmed = endpoint.trim().trimEnd('/')
+        return if (trimmed.endsWith("/chat/completions")) trimmed
+        else "$trimmed/chat/completions"
+    }
+
+    /**
+     * Prompt dịch tài nguyên Android — đặt lệnh giữ nguyên placeholder/tags
+     * để kết quả đi qua được cổng FormatSafety/QA của app (v1.6.0).
+     */
+    internal fun systemPrompt(): String =
+        "You are a professional translator for Android app resources. " +
+            "Translate the user's text from ${displayName(sourceLang)} " +
+            "to ${displayName(targetLang)}. Rules: " +
+            "1) Keep format placeholders such as %1\$s, %s, %d, %1\$d exactly unchanged. " +
+            "2) Keep HTML/XML tags like <b>, <i>, <xliff:g> unchanged. " +
+            "3) Preserve leading and trailing spaces. " +
+            "4) Output ONLY the translated text - no quotes, no explanation."
+
+    companion object {
+        private const val MAX_CONSECUTIVE_FAILURES = 3
+
+        /**
+         * Làm sạch đầu ra LLM: bỏ ``` fence, bỏ cặp quote bọc ngoài (nhiều
+         * model hay trả "bản dịch" kèm quote dù đã dặn không quote).
+         */
+        internal fun cleanModelOutput(raw: String): String {
+            var out = raw.trim()
+            if (out.startsWith("```")) {
+                out = out.removePrefix("```json").removePrefix("```")
+                    .removeSuffix("```").trim()
+            }
+            if (out.length >= 2 &&
+                ((out.first() == '"' && out.last() == '"') ||
+                    (out.first() == '\u201C' && out.last() == '\u201D'))
+            ) {
+                out = out.substring(1, out.length - 1).trim()
+            }
+            return out
+        }
+    }
+}
+
+/** OkHttpClient dùng chung cho các nhà cung cấp online (timeout hợp lý). */
+fun onlineHttpClient(): OkHttpClient = OkHttpClient.Builder()
+    .connectTimeout(10, TimeUnit.SECONDS)
+    .readTimeout(30, TimeUnit.SECONDS)
+    .writeTimeout(30, TimeUnit.SECONDS)
+    .build()
+
+// ---------------------------------------------------------------------------
+// Helpers dùng chung main + test (xây JSON mẫu cho unit test MockWebServer)
+// ---------------------------------------------------------------------------
+
+/** Xây chuỗi JSON phản hồi Lingva từ bản dịch. */
+internal fun lingvaResponse(translation: String): String =
+    onlineJson.encodeToString(LingvaResponse.serializer(), LingvaResponse(translation))
+
+/** Xây chuỗi JSON phản hồi chat completion từ nội dung tin nhắn assistant. */
+internal fun chatCompletionResponse(content: String): String =
+    onlineJson.encodeToString(
+        ChatCompletionResponse.serializer(),
+        ChatCompletionResponse(
+            choices = listOf(ChatCompletionChoice(message = ChatMessage("assistant", content)))
+        )
+    )
