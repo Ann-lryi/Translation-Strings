@@ -164,4 +164,21 @@
     <string name="bg_progress_fmt">Đã dịch %1$d / %2$d chuỗi</string>
     <string name="bg_done_fmt">Xong! File: %1$s • %2$d chuỗi đã dịch (mở Download/ApkTranslator/ để lấy)</string>
     <string name="bg_failed_fmt">Lượt dịch nền thất bại: %1$s</string>
+
+    <!-- ================= v2.4.0 — Cài đặt backend dịch (học từ playtranslate) ================= -->
+    <string name="settings_open">Cài đặt backend dịch…</string>
+    <string name="settings_title">Cài đặt backend dịch</string>
+    <string name="settings_desc">Chuỗi nhà cung cấp: Bộ nhớ dịch → So khớp mờ → ML Kit (offline) → Lingva (online miễn phí) → AI (endpoint của bạn). Nguồn online chỉ dùng khi đã bật và có mạng; không bật thì app vẫn dịch hoàn toàn offline.</string>
+    <string name="settings_online_title">NGUỒN ONLINE MIỄN PHÍ</string>
+    <string name="settings_online_label">Dùng Lingva — Google Translate proxy, không cần API key</string>
+    <string name="settings_lingva_hint_text">Máy chủ Lingva. Có thể tự host Lingva riêng nếu muốn.</string>
+    <string name="settings_lingva_hint">lingva.ml</string>
+    <string name="settings_ai_title">AI ENDPOINT (CHUẨN OPENAI)</string>
+    <string name="settings_ai_hint_text">Dùng chung cho OpenAI / Gemini / DeepSeek / Groq / OpenRouter / Ollama… — chỉ cần URL + API key + tên model. Key lưu riêng tư trong máy.</string>
+    <string name="settings_ai_endpoint_hint">https://api.openai.com/v1</string>
+    <string name="settings_ai_key_hint">API key (sk-…)</string>
+    <string name="settings_ai_model_hint">Tên model, ví dụ gpt-4o-mini</string>
+    <string name="settings_save">Lưu cài đặt</string>
+    <string name="settings_saved">Đã lưu cài đặt backend.</string>
+    <string name="settings_save_failed">Lưu cài đặt thất bại — thử lại.</string>
 </resources>

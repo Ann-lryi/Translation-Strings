@@ -48,7 +48,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var spinnerTarget: Spinner
     private lateinit var chkRetranslate: MaterialSwitch
 
-    // v2.2.0: 2 danh sach — nguon (co "Tu dong nhan dien AI" dat truoc) va
+    // v2.2.0: 2 danh sách — nguon (co "Tu dong nhan dien AI" dat truoc) va
     // dich (59 ngon ngu ML Kit). Khong con co dinh dich sang tieng Viet.
     private var srcOptions: List<Pair<String, String>> = emptyList()
     private var tgtOptions: List<Pair<String, String>> = emptyList()
@@ -137,6 +137,12 @@ class MainActivity : AppCompatActivity() {
         // v2.1.0: nut xem log loi (xem / gui / xoa file log)
         val btnViewLog = findViewById<Button>(R.id.btnViewLog)
         btnViewLog.setOnClickListener { LogViewer.show(this) }
+
+        // v2.4.0: cai dat backend dich (Lingva + AI OpenAI-compatible)
+        findViewById<Button>(R.id.btnBackendSettings).setOnClickListener {
+            runCatching { startActivity(Intent(this, SettingsActivity::class.java)) }
+                .onFailure { AppLog.e("Main", "Không mở được màn hình cài đặt backend", it) }
+        }
 
         // Khoi phuc thu muc da chon lan truoc (neu van con quyen).
         // Viec quet tep se duoc onResume() thuc hien.
