@@ -1,13 +1,15 @@
 plugins {
-    id("com.android.application")
-    id("org.jetbrains.kotlin.android")
+    alias(libs.plugins.android.application)
+    alias(libs.plugins.kotlin.android)
     // v2.3.0 — Room cho bộ nhớ dịch (Translation Memory) — cache bền vững
-    id("com.google.devtools.ksp")
+    alias(libs.plugins.ksp)
 }
 
 android {
     namespace = "com.zai.apktranslator"
-    compileSdk = 34
+    // v2.4.0 — compileSdk 35 (Android 15, SDK mới nhất AGP 8.6 hỗ trợ với Gradle 8.7)
+    // Giữ targetSdk 34: Android 15+ ép edge-to-edge, cần kiểm tra UI kỹ trước khi nâng
+    compileSdk = 35
 
     defaultConfig {
         applicationId = "com.zai.apktranslator"
@@ -36,43 +38,44 @@ android {
     }
 }
 
+// v2.4.0 — toàn bộ dependency dùng Version Catalog (libs.*): một nguồn sự thật
 dependencies {
-    implementation("androidx.core:core-ktx:1.13.1")
-    implementation("androidx.appcompat:appcompat:1.7.0")
-    implementation("com.google.android.material:material:1.12.0")
-    implementation("androidx.recyclerview:recyclerview:1.3.2")
-    implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.8.4")
+    implementation(libs.androidx.core.ktx)
+    implementation(libs.androidx.appcompat)
+    implementation(libs.material)
+    implementation(libs.androidx.recyclerview)
+    implementation(libs.androidx.lifecycle.runtime.ktx)
 
-    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.8.1")
+    implementation(libs.kotlinx.coroutines.android)
     // Chuyển Task (Google Play services) sang coroutine await()
-    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-play-services:1.8.1")
+    implementation(libs.kotlinx.coroutines.play.services)
 
     // ML Kit On-Device Translation: AI dich offline, mien phi, khong can API key
-    implementation("com.google.mlkit:translate:17.0.3")
+    implementation(libs.mlkit.translate)
 
     // v2.2.0 — ML Kit Language Identification: AI tu nhan dien ngon ngu
     // (tuy chon "Tu dong" cho ngon ngu nguon — khong phai doan thu cong)
-    implementation("com.google.mlkit:language-id:17.0.6")
+    implementation(libs.mlkit.language.id)
 
     // v2.0.0 — Dich truc tiep file APK:
     // ARSCLib: doc/ghi resources.arsc + binary XML (string/array/plurals)
-    implementation("io.github.reandroid:ARSCLib:1.4.0")
+    implementation(libs.arsclib)
     // apksig: ky lai APK theo chuan Google (v2/v3, v1 khi minSdk<24)
-    implementation("com.android.tools.build:apksig:8.5.0")
+    implementation(libs.apksig)
 
     // v2.3.0 — ROOM: bộ nhớ dịch (Translation Memory) lưu bản dịch theo
     // hash(văn bản gốc + cặp ngôn ngữ) — tái sử dụng giữa các phiên bản APK
-    implementation("androidx.room:room-runtime:2.6.1")
-    implementation("androidx.room:room-ktx:2.6.1")
-    ksp("androidx.room:room-compiler:2.6.1")
+    implementation(libs.androidx.room.runtime)
+    implementation(libs.androidx.room.ktx)
+    ksp(libs.androidx.room.compiler)
 
     // v2.3.0 — WORKMANAGER: dich trong nen voi thong bao tien trinh + ETA
-    implementation("androidx.work:work-runtime-ktx:2.9.1")
+    implementation(libs.androidx.work.runtime.ktx)
 
     // v1.6.0: unit test chay tren JVM (khong can thiet bi/emulator) — logic
-    // dich/escape aapt/cong QA duoc khoa bang 52 test trong CI
+    // dich/escape aapt/cong QA duoc khoa bang 61 test trong CI
     // v1.8.0: + RepackSafetyTest (an toan dong goi) — workflow CI thuc su chay
     // `gradle test` truoc khi dong goi APK
-    testImplementation("junit:junit:4.13.2")
-    testImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-core:1.8.1")
+    testImplementation(libs.junit)
+    testImplementation(libs.kotlinx.coroutines.core)
 }

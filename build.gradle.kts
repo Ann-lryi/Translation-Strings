@@ -1,7 +1,8 @@
 // Top-level build file
+// v2.4.0 — Version Catalog (gradle/libs.versions.toml): AGP 8.6.1 + Kotlin 2.0.21 (K2)
+// Kotlin 2 K2 compiler: biên dịch nhanh hơn đáng kể — chuẩn hiện đại mới nhất
 plugins {
-    id("com.android.application") version "8.4.2" apply false
-    id("org.jetbrains.kotlin.android") version "1.9.24" apply false
-    // v2.3.0 — Room (bộ nhớ dịch) cần bộ xử lý chú thích KSP khớp Kotlin 1.9.24
-    id("com.google.devtools.ksp") version "1.9.24-1.0.20" apply false
+    alias(libs.plugins.android.application) apply false
+    alias(libs.plugins.kotlin.android) apply false
+    alias(libs.plugins.ksp) apply false
 }
