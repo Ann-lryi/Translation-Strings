@@ -74,7 +74,10 @@ dependencies {
     implementation(libs.apksig)
 
     // v2.3.0 — ROOM: bộ nhớ dịch (Translation Memory) lưu bản dịch theo
-    // hash(văn bản gốc + cặp ngôn ngữ) — tái sử dụng giữa các phiên bản APK
+    // hash(văn bản gốc + cặp ngôn ngữ) — tái sử dụng giữa các phiên bản APK.
+    // v2.5.0 hotfix — Room 2.7.2: Room 2.6.1 chỉ chạy được KSP1, còn KSP 2.3.0
+    // là KSP2-only (KSP1 đã gỡ khỏi chế độ compiler plugin) — Google thêm
+    // hỗ trợ KSP2 cho Room từ 2.7.0.
     implementation(libs.androidx.room.runtime)
     implementation(libs.androidx.room.ktx)
     ksp(libs.androidx.room.compiler)

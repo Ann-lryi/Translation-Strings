@@ -2,7 +2,8 @@
 # Nâng cấp 2026-2027: Kotlin 2.3.0 (K2, compiler nhanh hơn 20-30% so với 2.0),
 # KSP 2.3.0 (từ dòng 2.3 KSP đánh số ĐỒNG BỘ theo phiên bản Kotlin),
 # OkHttp 5.5.1 (dòng 5.x stable từ 2025-07, artifact riêng cho Android),
-# kotlinx-serialization 1.9.0, coroutines 1.10.2.
+# kotlinx-serialization 1.9.0, coroutines 1.10.2, Room 2.7.2 (ho tro KSP2 —
+# bat buoc khi dung KSP 2.3; Room 2.6.1 chi chay KSP1 nen bi loi compile).
 [versions]
 agp = "8.6.1"
 kotlin = "2.3.0"
@@ -17,7 +18,7 @@ mlkitTranslate = "17.0.3"
 mlkitLanguageId = "17.0.6"
 arsclib = "1.4.0"
 apksig = "8.5.0"
-room = "2.6.1"
+room = "2.7.2"
 work = "2.9.1"
 junit = "4.13.2"
 # HTTP client + JSON chuẩn hiện đại + lưu cài đặt (học từ playtranslate)
