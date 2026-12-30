@@ -85,8 +85,9 @@ dependencies {
     // v2.3.0 — WORKMANAGER: dich trong nen voi thong bao tien trinh + ETA
     implementation(libs.androidx.work.runtime.ktx)
 
-    // v2.5.0 — OKHTTP 5.5.1 (artifact "okhttp-android" — chuẩn Android từ dòng
-    // 5.x) + KOTLINX.SERIALIZATION 1.9.0: nhà cung cấp online học từ
+    // v2.5.0 — OKHTTP 5.3.2 (artifact "okhttp-android" — chuẩn Android từ
+    // dòng 5.x; bản mới nhất chạy được compileSdk 35: 5.4.0 cần 36, 5.5.x
+    // cần 37) + KOTLINX.SERIALIZATION 1.9.0: nhà cung cấp online học từ
     // playtranslate (Lingva miễn phí + endpoint OpenAI-compatible: OpenAI/
     // Gemini/DeepSeek/Groq/OpenRouter/Ollama — chỉ đổi URL + key + model)
     implementation(libs.okhttp)
