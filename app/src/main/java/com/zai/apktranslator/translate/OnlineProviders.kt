@@ -1,6 +1,8 @@
 package com.zai.apktranslator.translate
 
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
@@ -32,6 +34,11 @@ import java.util.concurrent.atomic.AtomicInteger
  *    còn lại của lượt dịch (không đốt timeout cho từng chuỗi nữa).
  *  - Kết quả echo (giống hệt bản gốc) hoặc rỗng coi như thất bại mềm — không
  *    ghi vào bộ nhớ dịch (giữ quy ước "không lưu kết quả rác").
+ *
+ * v2.5.0 — RETRY + BACKOFF LUỸ THỪA: lỗi TẠM THỜI (429 rate limit, 5xx,
+ * timeout, mất kết nối) được thử lại tối đa 2 lần (400ms -> 800ms) trước khi
+ * coi là thất bại thật. Lỗi vĩnh viễn (401 sai key, 404 sai URL) KHÔNG thử
+ * lại — không đốt thời gian cho thứ không thể thành công.
  *
  * Unit test JVM dùng MockWebServer — KHÔNG cần internet trong CI
  * (app/src/test/.../OnlineProvidersTest.kt).
@@ -80,6 +87,55 @@ internal fun encodePathSegment(text: String): String =
     URLEncoder.encode(text, "UTF-8").replace("+", "%20")
 
 // ---------------------------------------------------------------------------
+// v2.5.0 — Retry + backoff luỹ thừa cho lỗi mạng tạm thời
+// ---------------------------------------------------------------------------
+
+/** Số lần thử lại mặc định (1 lần gọi gốc + 2 lần thử lại). */
+internal const val DEFAULT_MAX_RETRIES = 2
+
+/** Delay đầu tiên của backoff — các lần sau nhân đôi (400ms -> 800ms). */
+internal const val RETRY_INITIAL_DELAY_MS = 400L
+
+/**
+ * Lỗi có khả năng thành công nếu thử lại không?
+ *  - IOException (timeout, DNS, EOF, mất kết nối) -> thử lại;
+ *  - HTTP 408/429/5xx (đọc từ message của check()) -> thử lại;
+ *  - Còn lại (401 sai key, 404 sai URL, JSON hỏng) -> KHÔNG thử lại.
+ */
+internal fun isRetryableError(e: Throwable): Boolean {
+    if (e is java.io.IOException) return true
+    val code = Regex("HTTP (\\d{3})").find(e.message ?: "")
+        ?.groupValues?.get(1)?.toIntOrNull()
+    return code == 408 || code == 429 || code in 500..599
+}
+
+/**
+ * Chạy [block], thử lại tối đa [maxRetries] lần khi gặp lỗi tạm thời với
+ * backoff luỹ thừa (400ms -> 800ms -> …). Hết lần hoặc lỗi vĩnh viễn -> null.
+ * CancellationException luôn được ném lại — hủy coroutine không bao giờ nuốt.
+ */
+internal suspend fun <T> withRetry(
+    maxRetries: Int,
+    initialDelayMs: Long,
+    block: suspend () -> T
+): T? {
+    var attempt = 0
+    var delayMs = initialDelayMs
+    while (true) {
+        try {
+            return block()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            if (attempt >= maxRetries || !isRetryableError(e)) return null
+            delay(delayMs)
+            attempt++
+            delayMs *= 2
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------
 // Lingva — proxy Google Translate miễn phí, không cần API key
 // ---------------------------------------------------------------------------
 
@@ -90,7 +146,8 @@ class LingvaProvider(
     private val host: String,
     override val sourceLang: String,
     private val targetLang: String,
-    private val client: OkHttpClient
+    private val client: OkHttpClient,
+    private val maxRetries: Int = DEFAULT_MAX_RETRIES
 ) : TextTranslator {
 
     private val consecutiveFailures = AtomicInteger(0)
@@ -100,7 +157,7 @@ class LingvaProvider(
         // Suy giam: nguồn mạng chết thì đừng đốt timeout từng chuỗi nữa
         if (consecutiveFailures.get() >= MAX_CONSECUTIVE_FAILURES) return null
         val result = withContext(Dispatchers.IO) {
-            runCatching {
+            withRetry(maxRetries, RETRY_INITIAL_DELAY_MS) {
                 // Host có thể kèm scheme (http:// cho máy tự host) — mặc định https
                 val base = if (host.startsWith("http")) host.trimEnd('/')
                 else "https://$host"
@@ -116,7 +173,7 @@ class LingvaProvider(
                     val body = response.body?.string() ?: error("Thân phản hồi rỗng")
                     onlineJson.decodeFromString<LingvaResponse>(body).translation
                 }
-            }.getOrNull()
+            }
         } ?: run {
             consecutiveFailures.incrementAndGet()
             return null
@@ -165,7 +222,8 @@ class OpenAiCompatibleProvider(
     private val model: String,
     override val sourceLang: String,
     private val targetLang: String,
-    private val client: OkHttpClient
+    private val client: OkHttpClient,
+    private val maxRetries: Int = DEFAULT_MAX_RETRIES
 ) : TextTranslator {
 
     private val consecutiveFailures = AtomicInteger(0)
@@ -176,7 +234,7 @@ class OpenAiCompatibleProvider(
         if (endpoint.isBlank() || apiKey.isBlank() || model.isBlank()) return null
         if (consecutiveFailures.get() >= MAX_CONSECUTIVE_FAILURES) return null
         val result = withContext(Dispatchers.IO) {
-            runCatching {
+            withRetry(maxRetries, RETRY_INITIAL_DELAY_MS) {
                 val body = onlineJson.encodeToString(
                     ChatCompletionRequest.serializer(),
                     ChatCompletionRequest(
@@ -199,7 +257,7 @@ class OpenAiCompatibleProvider(
                     val parsed = onlineJson.decodeFromString<ChatCompletionResponse>(raw)
                     parsed.choices.firstOrNull()?.message?.content
                 }
-            }.getOrNull()
+            }
         } ?: run {
             consecutiveFailures.incrementAndGet()
             return null

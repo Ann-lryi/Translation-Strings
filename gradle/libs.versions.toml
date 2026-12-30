@@ -1,15 +1,18 @@
-# v2.4.0 — Version Catalog: chuẩn Gradle mới nhất — toàn bộ phiên bản tập trung tại đây
-# (học theo cấu trúc dự án hiện đại 2026-2027: một nguồn sự thật cho mọi dependency)
+# v2.5.0 — Version Catalog: một nguồn sự thật cho mọi dependency.
+# Nâng cấp 2026-2027: Kotlin 2.3.0 (K2, compiler nhanh hơn 20-30% so với 2.0),
+# KSP 2.3.0 (từ dòng 2.3 KSP đánh số ĐỒNG BỘ theo phiên bản Kotlin),
+# OkHttp 5.5.1 (dòng 5.x stable từ 2025-07, artifact riêng cho Android),
+# kotlinx-serialization 1.9.0, coroutines 1.10.2.
 [versions]
 agp = "8.6.1"
-kotlin = "2.0.21"
-ksp = "2.0.21-1.0.28"
+kotlin = "2.3.0"
+ksp = "2.3.0"
 coreKtx = "1.15.0"
 appcompat = "1.7.0"
 material = "1.12.0"
 recyclerview = "1.3.2"
 lifecycle = "2.8.7"
-coroutines = "1.9.0"
+coroutines = "1.10.2"
 mlkitTranslate = "17.0.3"
 mlkitLanguageId = "17.0.6"
 arsclib = "1.4.0"
@@ -17,9 +20,9 @@ apksig = "8.5.0"
 room = "2.6.1"
 work = "2.9.1"
 junit = "4.13.2"
-# v2.4.0 — học từ playtranslate: HTTP client + JSON chuẩn hiện đại + lưu cài đặt
-okhttp = "4.12.0"
-kotlinxSerialization = "1.7.3"
+# HTTP client + JSON chuẩn hiện đại + lưu cài đặt (học từ playtranslate)
+okhttp = "5.5.1"
+kotlinxSerialization = "1.9.0"
 datastore = "1.1.1"
 
 [libraries]
@@ -41,7 +44,11 @@ androidx-room-ktx = { group = "androidx.room", name = "room-ktx", version.ref = 
 androidx-room-compiler = { group = "androidx.room", name = "room-compiler", version.ref = "room" }
 androidx-work-runtime-ktx = { group = "androidx.work", name = "work-runtime-ktx", version.ref = "work" }
 junit = { group = "junit", name = "junit", version.ref = "junit" }
-okhttp = { group = "com.squareup.okhttp3", name = "okhttp", version.ref = "okhttp" }
+# v2.5.0 — OkHttp 5.x: artifact chuẩn cho Android là "okhttp-android"
+# (đăng ký tự động adapter socket Android/conscrypt; phụ thuộc okhttp core)
+okhttp = { group = "com.squareup.okhttp3", name = "okhttp-android", version.ref = "okhttp" }
+# mockwebserver vẫn phát hành kèm 5.x giữ API cũ okhttp3.mockwebserver —
+# test v2.4.0 không cần đổi dòng nào
 okhttp-mockwebserver = { group = "com.squareup.okhttp3", name = "mockwebserver", version.ref = "okhttp" }
 kotlinx-serialization-json = { group = "org.jetbrains.kotlinx", name = "kotlinx-serialization-json", version.ref = "kotlinxSerialization" }
 androidx-datastore-preferences = { group = "androidx.datastore", name = "datastore-preferences", version.ref = "datastore" }

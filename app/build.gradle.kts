@@ -40,7 +40,7 @@ android {
     }
 }
 
-// v2.4.0 — toàn bộ dependency dùng Version Catalog (libs.*): một nguồn sự thật
+// v2.5.0 — toàn bộ dependency dùng Version Catalog (libs.*): một nguồn sự thật
 dependencies {
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.appcompat)
@@ -74,7 +74,8 @@ dependencies {
     // v2.3.0 — WORKMANAGER: dich trong nen voi thong bao tien trinh + ETA
     implementation(libs.androidx.work.runtime.ktx)
 
-    // v2.4.0 — OKHTTP + KOTLINX.SERIALIZATION: nhà cung cấp online học từ
+    // v2.5.0 — OKHTTP 5.5.1 (artifact "okhttp-android" — chuẩn Android từ dòng
+    // 5.x) + KOTLINX.SERIALIZATION 1.9.0: nhà cung cấp online học từ
     // playtranslate (Lingva miễn phí + endpoint OpenAI-compatible: OpenAI/
     // Gemini/DeepSeek/Groq/OpenRouter/Ollama — chỉ đổi URL + key + model)
     implementation(libs.okhttp)
@@ -92,6 +93,7 @@ dependencies {
     testImplementation(libs.kotlinx.coroutines.core)
     // v2.4.0 — coroutines-test: runTest cho unit test bất đồng bộ chuẩn hiện đại
     testImplementation(libs.kotlinx.coroutines.test)
-    // v2.4.0 — MockWebServer: test nhà cung cấp online KHÔNG cần internet
+    // v2.4.0 — MockWebServer (artifact compat vẫn kèm OkHttp 5.x): test nhà
+    // cung cấp online KHÔNG cần internet
     testImplementation(libs.okhttp.mockwebserver)
 }
