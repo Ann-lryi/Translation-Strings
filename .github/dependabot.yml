@@ -1,0 +1,17 @@
+# v2.5.0 — Dependabot: tự mở PR đề xuất nâng cấp dependency Gradle hàng tuần
+# (hỗ trợ version catalog libs.versions.toml từ 2023).
+#
+# CHÚ Ý QUAN TRỌNG: cố ý KHÔNG bật ecosystem "github-actions" — PR của nó
+# sẽ sửa file .github/workflows/*, vượt quá quyền push của GitHub App
+# đang dùng cho repo này (red line của dự án: không đụng workflows).
+version: 2
+updates:
+  - package-ecosystem: "gradle"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+    open-pull-requests-limit: 5
+    labels:
+      - "dependencies"
+    commit-message:
+      prefix: "deps"
