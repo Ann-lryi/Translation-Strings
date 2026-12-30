@@ -1,3 +1,5 @@
+import org.jetbrains.kotlin.gradle.dsl.JvmTarget
+
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.android)
@@ -17,8 +19,9 @@ android {
         applicationId = "com.zai.apktranslator"
         minSdk = 24
         targetSdk = 34
-        versionCode = 18
-        versionName = "2.4.0"
+        // v2.5.0 — bump version: push main là release workflow tự tạo Release v2.5.0
+        versionCode = 19
+        versionName = "2.5.0"
     }
 
     buildTypes {
@@ -32,11 +35,16 @@ android {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
-    kotlinOptions {
-        jvmTarget = "17"
-    }
     lint {
         abortOnError = false
+    }
+}
+
+// v2.5.0 — DSL compilerOptions chuẩn hiện đại (thay kotlinOptions bị
+// deprecated từ Kotlin 2.x)
+kotlin {
+    compilerOptions {
+        jvmTarget.set(JvmTarget.JVM_17)
     }
 }
 

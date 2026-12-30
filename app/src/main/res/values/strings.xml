@@ -184,4 +184,12 @@
     <string name="settings_save">Lưu cài đặt</string>
     <string name="settings_saved">Đã lưu cài đặt backend.</string>
     <string name="settings_save_failed">Lưu cài đặt thất bại — thử lại.</string>
+    <!-- ================= v2.5.0 — Kiểm tra bản cập nhật (GitHub Releases) ================= -->
+    <string name="settings_check_updates">Kiểm tra bản cập nhật</string>
+    <string name="update_new_fmt">Có phiên bản mới %1$s!</string>
+    <string name="update_download">Tải bản mới về máy</string>
+    <string name="update_later">Để sau</string>
+    <string name="update_no_notes">Bản phát hành không có ghi chú.</string>
+    <string name="update_up_to_date_fmt">Bạn đang dùng bản mới nhất (%1$s).</string>
+    <string name="update_unavailable">Không kiểm tra được bản cập nhật — kiểm tra mạng rồi thử lại.</string>
 </resources>

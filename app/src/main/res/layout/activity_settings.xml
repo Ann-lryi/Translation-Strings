@@ -171,5 +171,16 @@
             android:letterSpacing="0.02"
             android:text="@string/settings_save"
             android:textSize="16sp" />
+
+        <!-- v2.5.0 — kiểm tra bản cập nhật qua GitHub Releases -->
+        <Button
+            android:id="@+id/btnCheckUpdates"
+            style="@style/Widget.Material3.Button.OutlinedButton"
+            android:layout_width="match_parent"
+            android:layout_height="48dp"
+            android:layout_marginTop="12dp"
+            android:letterSpacing="0.02"
+            android:text="@string/settings_check_updates"
+            android:textSize="14sp" />
     </LinearLayout>
 </ScrollView>
