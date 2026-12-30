@@ -1,5 +1,6 @@
 package com.zai.apktranslator.update
 
+import com.zai.apktranslator.translate.onlineHttpClient
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.SerialName
@@ -56,7 +57,7 @@ internal data class GithubRelease(
 )
 
 class UpdateChecker(
-    private val client: OkHttpClient,
+    private val client: OkHttpClient = onlineHttpClient(),
     private val repo: String = DEFAULT_REPO,
     private val apiBase: String = DEFAULT_API_BASE
 ) {

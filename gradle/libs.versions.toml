@@ -1,13 +1,13 @@
 # v2.5.0 — Version Catalog: một nguồn sự thật cho mọi dependency.
-# Nâng cấp 2026-2027: Kotlin 2.3.0 (K2, compiler nhanh hơn 20-30% so với 2.0),
-# KSP 2.3.0 (từ dòng 2.3 KSP đánh số ĐỒNG BỘ theo phiên bản Kotlin),
+# Nâng cấp 2026-2027: Kotlin 2.2.21 (K2 — bản mới nhất của dòng 2.2) +
+# KSP 2.2.21-2.0.5 (chạy KSP2; KSP1 không tương thích Kotlin 2.3+),
 # OkHttp 5.5.1 (dòng 5.x stable từ 2025-07, artifact riêng cho Android),
 # kotlinx-serialization 1.9.0, coroutines 1.10.2, Room 2.7.2 (ho tro KSP2 —
-# bat buoc khi dung KSP 2.3; Room 2.6.1 chi chay KSP1 nen bi loi compile).
+# bat buoc khi dung KSP2; Room 2.6.1 chi chay KSP1 nen bi loi compile).
 [versions]
 agp = "8.6.1"
-kotlin = "2.3.0"
-ksp = "2.3.0"
+kotlin = "2.2.21"
+ksp = "2.2.21-2.0.5"
 coreKtx = "1.15.0"
 appcompat = "1.7.0"
 material = "1.12.0"
