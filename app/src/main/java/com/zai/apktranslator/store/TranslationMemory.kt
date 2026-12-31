@@ -4,6 +4,11 @@ import com.zai.apktranslator.core.FuzzyMatch
 import java.security.MessageDigest
 
 /**
+ * v2.6.0 — một dòng bộ nhớ dịch (bản gốc + bản dịch) cho xuất/nhập TMX/CSV.
+ */
+data class MemoryEntry(val original: String, val translation: String)
+
+/**
  * Kho lưu trữ trừu tượng cho bộ nhớ dịch — tách khỏi Room để unit test JVM
  * chạy được mà không cần thiết bị (giống cách TextTranslator tách khỏi ML Kit).
  */
@@ -27,6 +32,13 @@ interface MemoryStore {
      */
     fun candidates(sourceLang: String, targetLang: String, limit: Int): List<Pair<String, String>> =
         emptyList()
+
+    /**
+     * v2.6.0 — TOÀN BỘ bản dịch của MỘT cặp ngôn ngữ (nền cho xuất TMX/CSV).
+     * Mặc định rỗng: kho cũ không duyệt được toàn bộ vẫn hoạt động đúng,
+     * chỉ là tính năng xuất không có dữ liệu.
+     */
+    fun entries(sourceLang: String, targetLang: String): List<MemoryEntry> = emptyList()
 }
 
 /** Kho bộ nhớ tạm trong RAM — dùng cho test và làm phương án dự phòng an toàn. */
@@ -53,6 +65,14 @@ class VolatileMemoryStore : MemoryStore {
             .toList()
     }
 
+    override fun entries(sourceLang: String, targetLang: String): List<MemoryEntry> {
+        val prefix = "tm|$sourceLang>$targetLang|"
+        return originals.entries.asSequence()
+            .filter { it.key.startsWith(prefix) && it.value.isNotBlank() }
+            .map { MemoryEntry(it.value, map[it.key] ?: "") }
+            .toList()
+    }
+
     override fun size(): Int = map.size
     override fun clear() {
         map.clear()
@@ -66,7 +86,7 @@ class VolatileMemoryStore : MemoryStore {
  * Bản dịch của một chuỗi được lưu theo khóa = hash(SHA-256) của VĂN BẢN GỐC
  * + CẶP NGÔN NGỮ (nguồn>đích). Nhờ vậy khi người dùng dịch một APK khác (hoặc
  * phiên bản mới hơn của cùng APK) mà chứa chuỗi giống hệt, app trả kết quả
- * NGAY LẬP TỨC với chất lượng/đoạn văn GIỐNG NHAU như lần trước — không cần
+ * NGAY LẬP TỰC với chất lượng/đoạn văn GIỐNG NHAU như lần trước — không cần
  * gọi lại AI, không tốn thời gian, đảm bảo tính NHẤT QUÁT giữa các phiên bản.
  *
  * v2.4.0 — SO KHỚP MỜ ([lookupFuzzy]): chuỗi chỉ KHÁC CHÚT ÍT giữa các phiên
@@ -104,6 +124,13 @@ class TranslationMemory(private val store: MemoryStore) {
     /** Ứng viên so khớp mờ: (key, original) cho một cặp ngôn ngữ. */
     fun candidates(sourceLang: String, targetLang: String, limit: Int): List<Pair<String, String>> =
         store.candidates(sourceLang, targetLang, limit)
+
+    /**
+     * v2.6.0 — TOÀN BỘ bản dịch của một cặp ngôn ngữ (nền cho xuất TMX/CSV
+     * ra file hoặc hiển thị quản lý). Thứ tự ổn định theo kho thực tế.
+     */
+    fun entries(sourceLang: String, targetLang: String): List<MemoryEntry> =
+        store.entries(sourceLang, targetLang)
 
     /**
      * v2.4.0 — TRA MỜ: exact thắng trước; không có thì quét ứng viên cùng cặp

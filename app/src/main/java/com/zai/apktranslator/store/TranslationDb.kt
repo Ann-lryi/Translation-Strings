@@ -64,6 +64,17 @@ interface TranslationDao {
     )
     fun candidatesForPair(source: String, target: String, limit: Int): List<TranslationRecord>
 
+    /**
+     * v2.6.0 — TOÀN BỘ bản dịch của một cặp ngôn ngữ có bản gốc (nền cho xuất
+     * TMX/CSV). Chỉ lấy dòng có original != '' (các bản cũ không lưu bản gốc
+     * không hữu ích khi tái sử dụng).
+     */
+    @Query(
+        "SELECT * FROM translation_memory WHERE sourceLang = :source AND targetLang = :target " +
+            "AND original != '' ORDER BY createdAt ASC"
+    )
+    fun entriesForPair(source: String, target: String): List<TranslationRecord>
+
     @Query("DELETE FROM translation_memory")
     fun clearAll()
 }
@@ -127,6 +138,13 @@ class RoomTranslationMemoryStore(private val dao: TranslationDao) : MemoryStore 
     override fun candidates(sourceLang: String, targetLang: String, limit: Int): List<Pair<String, String>> =
         runCatching {
             dao.candidatesForPair(sourceLang, targetLang, limit).map { it.key to it.original }
+        }.getOrDefault(emptyList())
+
+    /** v2.6.0 — toàn bộ bản dịch của cặp ngôn ngữ (xuất TMX/CSV); lỗi -> rỗng. */
+    override fun entries(sourceLang: String, targetLang: String): List<MemoryEntry> =
+        runCatching {
+            dao.entriesForPair(sourceLang, targetLang)
+                .map { MemoryEntry(it.original, it.translation) }
         }.getOrDefault(emptyList())
 
     override fun size(): Int = runCatching { dao.count() }.getOrDefault(0)
