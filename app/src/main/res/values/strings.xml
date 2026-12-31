@@ -192,4 +192,17 @@
     <string name="update_no_notes">Bản phát hành không có ghi chú.</string>
     <string name="update_up_to_date_fmt">Bạn đang dùng bản mới nhất (%1$s).</string>
     <string name="update_unavailable">Không kiểm tra được bản cập nhật — kiểm tra mạng rồi thử lại.</string>
+    <!-- ================= v2.6.0 — Xuất/nhập bộ nhớ dịch (TMX/CSV) ================= -->
+    <string name="settings_tm_title">BỘ NHỚ DỊCH — XUẤT / NHẬP</string>
+    <string name="settings_tm_hint_text">Xuất bản dịch chuẩn thành TMX (chuẩn trao đổi CAT) hoặc CSV để sao lưu, sửa bằng bảng tính, hoặc tái sử dụng cho APK khác. Nhập file TMX/CSV sẽ ghi vào bộ nhớ dịch (bản trùng bị đè bằng bản nhập).</string>
+    <string name="settings_tm_source_hint">Ngôn ngữ nguồn, ví dụ en</string>
+    <string name="settings_tm_target_hint">Ngôn ngữ đích, ví dụ vi</string>
+    <string name="settings_tm_export_tmx">Xuất TMX</string>
+    <string name="settings_tm_export_csv">Xuất CSV</string>
+    <string name="settings_tm_import">Nhập TMX/CSV…</string>
+    <string name="settings_tm_export_done_fmt">Đã xuất %1$d bản dịch: %2$s (mở Download/ApkTranslator/ để lấy)</string>
+    <string name="settings_tm_export_empty">Bộ nhớ dịch chưa có bản dịch nào cho cặp ngôn ngữ này.</string>
+    <string name="settings_tm_export_failed">Xuất thất bại — thử lại.</string>
+    <string name="settings_tm_import_done_fmt">Đã nhập %1$d bản dịch vào bộ nhớ dịch.</string>
+    <string name="settings_tm_import_failed">Không đọc được file — hãy chọn file .tmx hoặc .csv hợp lệ.</string>
 </resources>
