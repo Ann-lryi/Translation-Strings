@@ -66,7 +66,7 @@ class MemoryBackedTranslator(
  * v2.4.0 — SO KHỚP MỜ NHƯ MỘT NHÀ CUNG CẤP (học ý tưởng TM chuyên nghiệp).
  * Chạy SAU tra exact, TRƯỚC AI: chuỗi chỉ khác chút ít giữa các phiên bản APK
  * ("Settings" vs "Settings!", "Save changes" vs "Save change") được phục vụ
- * bằng bản dịch đã chấm của chuỗi gần giống nhất — KHÔNG cần gọi AI, nhanh
+ * bằng bản dịch đã chấm của chuỗi gần giống nhất — KHÔNG cần AI, nhanh
  * hơn và nhất quán hơn. An toàn: bắt buộc cùng hồ sơ placeholder/thẻ XML,
  * ngưỡng tương đồng 0.92 (Jaro-Winkler + Levenshtein chuẩn hoá).
  */
@@ -133,6 +133,80 @@ class ProviderChain(
         }
         TranslateStats.miss()
         return null
+    }
+
+    /**
+     * v2.6.0 — DỊCH THEO LÔ QUA CHUỖI (nền cho gom batch request AI, giảm
+     * 10-50 lần số request): bộ nhớ exact -> khớp mờ -> AI mảng JSON (chỉ
+     * [OpenAiCompatibleProvider] hỗ trợ giao thức mảng; Lingva/ML Kit giữ
+     * đường lẻ vì không có API batch).
+     *
+     * Kết quả AI được GHI NGƯỢC vào bộ nhớ dịch — các worker lẻ chạy sau đó
+     * phục vụ NGAY từ bộ nhớ, không gọi lại AI. Lỗi ở nguồn nào cũng được
+     * nuốt mềm: trả về phần làm được, không bao giờ ném exception (chuỗi còn
+     * lại sẽ được pipeline lẻ xử lý như cũ).
+     */
+    suspend fun translateBatch(texts: List<String>, batchSize: Int = 20): Map<String, String> {
+        val distinct = texts.filter { it.isNotBlank() }.distinct()
+        if (distinct.isEmpty()) return emptyMap()
+        val result = LinkedHashMap<String, String>()
+
+        // 1. Bộ nhớ exact — tra bảng thuần, gần như tức thời
+        var pending = ArrayList<String>()
+        for (text in distinct) {
+            val exact = runCatching {
+                memory?.lookup(sourceTag, targetTag, text)
+            }.getOrNull()
+            if (!exact.isNullOrBlank() && exact != "null") {
+                result[text] = exact
+                TranslateStats.hit(TAG_MEMORY)
+            } else {
+                pending.add(text)
+            }
+        }
+
+        // 2. Khớp mờ — chuỗi gần giống các bản đã chấm (không AI).
+        // Lưu ý: bắt local val để dùng được trong lambda runCatching (property
+        // nullable của class không được smart-cast bên trong lambda).
+        val mem = memory
+        if (pending.isNotEmpty() && mem != null) {
+            val stillPending = ArrayList<String>()
+            for (text in pending) {
+                val fuzzy = runCatching {
+                    mem.lookupFuzzy(sourceTag, targetTag, text)
+                }.getOrNull()
+                if (!fuzzy.isNullOrBlank() && fuzzy != "null") {
+                    result[text] = fuzzy
+                    TranslateStats.hit(TAG_FUZZY)
+                } else {
+                    stillPending.add(text)
+                }
+            }
+            pending = stillPending
+        }
+
+        // 3. AI batch — mảng JSON vào -> mảng JSON ra, ghi ngược bộ nhớ
+        if (pending.isNotEmpty()) {
+            val ai = providers.firstOrNull {
+                it.first == TAG_AI && it.second is OpenAiCompatibleProvider
+            }?.second as? OpenAiCompatibleProvider
+            if (ai != null) {
+                val answers = runCatching {
+                    ai.translateBatch(pending, batchSize)
+                }.getOrNull()
+                if (answers != null && answers.size == pending.size) {
+                    for ((i, text) in pending.withIndex()) {
+                        val t = answers[i]
+                        if (!t.isNullOrBlank() && t != "null") {
+                            result[text] = t
+                            TranslateStats.hit(TAG_AI)
+                            memory?.remember(sourceTag, targetTag, text, t)
+                        }
+                    }
+                }
+            }
+        }
+        return result
     }
 
     override fun close() {

@@ -18,6 +18,7 @@ import androidx.work.workDataOf
 import com.reandroid.apk.ApkModule
 import com.zai.apktranslator.MainActivity
 import com.zai.apktranslator.R
+import com.zai.apktranslator.core.QuoteWrapper
 import com.zai.apktranslator.core.TranslatableUnit
 import com.zai.apktranslator.log.AppLog
 import com.zai.apktranslator.qa.QaReport
@@ -26,14 +27,19 @@ import com.zai.apktranslator.store.OnlineSettings
 import com.zai.apktranslator.store.SettingsStore
 import com.zai.apktranslator.store.TranslationMemory
 import com.zai.apktranslator.translate.Cjk
+import com.zai.apktranslator.translate.FuzzyMemoryTranslator
+import com.zai.apktranslator.translate.MemoryBackedTranslator
 import com.zai.apktranslator.translate.MlKitTranslator
+import com.zai.apktranslator.translate.OpenAiCompatibleProvider
 import com.zai.apktranslator.translate.ProviderChain
 import com.zai.apktranslator.translate.TranslationEngine
 import com.zai.apktranslator.translate.onlineHttpClient
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 import java.io.File
@@ -58,6 +64,10 @@ import java.util.concurrent.atomic.AtomicInteger
  * v2.4.0 — chuỗi nhà cung cấp ĐẦY ĐỦ 5 LỚP theo cài đặt backend (học từ
  * playtranslate): bộ nhớ -> khớp mờ -> ML Kit -> Lingva -> AI. Không cấu
  * hình gì = y hệt chuỗi offline cũ.
+ *
+ * v2.6.0 — PRE-PASS BATCH AI: các chuỗi "sạch" (không placeholder/thẻ/entity)
+ * được gom thành mảng JSON gửi ít request AI hơn 10-50 lần; kết quả ghi vào
+ * bộ nhớ dịch — 6 worker lẻ phục vụ NGAY từ bộ nhớ, không gọi lại AI.
  */
 class ApkTranslateWorker(
     appContext: Context,
@@ -79,6 +89,9 @@ class ApkTranslateWorker(
         const val KEY_ASSETS_XML = "assetsXml"
 
         private const val WORKERS = 6
+
+        /** v2.6.0 — số slice chạy song song của pre-pass batch AI. */
+        private const val PARALLEL_WARMUP = 4
 
         /** Giao lượt dịch nền (REPLACE: lượt cũ đang chạy bị thay). */
         fun enqueue(
@@ -199,6 +212,26 @@ class ApkTranslateWorker(
         val online = SettingsStore(context).snapshot()
         val http = onlineHttpClient()
 
+        // v2.6.0 — CHUỖI BATCH cho pre-pass: chỉ bộ nhớ + khớp mờ + AI mảng
+        // JSON (ML Kit/Lingva không có API batch). null = AI chưa cấu hình ->
+        // bỏ qua pre-pass, pipeline lẻ chạy như cũ (offline không tốn gì thêm).
+        val batchChain = if (online.aiConfigured) {
+            ProviderChain(
+                effectiveSource, target,
+                listOf(
+                    ProviderChain.TAG_MEMORY to
+                        MemoryBackedTranslator(memory, effectiveSource, target),
+                    ProviderChain.TAG_FUZZY to
+                        FuzzyMemoryTranslator(memory, effectiveSource, target),
+                    ProviderChain.TAG_AI to OpenAiCompatibleProvider(
+                        online.aiEndpoint, online.aiApiKey, online.aiModel,
+                        effectiveSource, target, http
+                    )
+                ),
+                memory = memory
+            )
+        } else null
+
         // 1. Sao chép APK vào vùng làm việc (đường dẫn cục bộ hoặc SAF URI)
         val work = withContext(Dispatchers.IO) {
             val dir = ApkOutput.workDir(context)
@@ -250,6 +283,37 @@ class ApkTranslateWorker(
                         }
                     }
                     totalUnits = builder.translatableCount()
+
+                    // v2.6.0 — PRE-PASS BATCH: gom các chuỗi "sạch" của lô
+                    // (không placeholder/thẻ/entity — những chuỗi pipeline sẽ
+                    // gửi NGUYÊN VEN cho bộ dịch), gói thành mảng JSON gửi MỘT
+                    // request AI thay vì từng chuỗi (giảm 10-50x request).
+                    // Kết quả ghi vào bộ nhớ dịch — worker lẻ phía dưới phục vụ
+                    // NGAY từ bộ nhớ, không gọi lại AI. Chuỗi có placeholder và
+                    // chuỗi lỗi vẫn đi đường lẻ như cũ (an toàn tuyệt đối).
+                    if (batchChain != null) {
+                        val candidates = LinkedHashSet<String>()
+                        for (u in batch) {
+                            if (!u.translatable) continue
+                            if (!retranslate && checkpoint.get(u.checkpointKey) != null) continue
+                            batchCandidate(u.originalBody)?.let { candidates.add(it) }
+                        }
+                        if (candidates.isNotEmpty()) {
+                            val warmed = warmupBatch(batchChain, candidates.toList())
+                            if (warmed > 0) {
+                                val batches = (candidates.size +
+                                    OpenAiCompatibleProvider.DEFAULT_BATCH_SIZE - 1) /
+                                    OpenAiCompatibleProvider.DEFAULT_BATCH_SIZE
+                                AppLog.i(
+                                    "Worker",
+                                    "Batch AI: warm-up " + warmed + "/" + candidates.size +
+                                        " chuỗi bằng " + batches + " request (thay vì " +
+                                        candidates.size + " request lẻ)"
+                                )
+                            }
+                        }
+                    }
+
                     for (u in batch) {
                         if (!u.translatable) continue
                         val saved = checkpoint.get(u.checkpointKey)
@@ -390,6 +454,49 @@ class ApkTranslateWorker(
                 (if (signed == null) "\n" + applicationContext.getString(R.string.apk_sign_fail_fmt, "?") else ""),
             error = false
         )
+    }
+
+    // ------------------------------------------------------------------
+    // v2.6.0 — Pre-pass batch AI
+    // ------------------------------------------------------------------
+
+    /**
+     * Chuỗi đủ "sạch" để đưa vào lô AI: không placeholder (%), không
+     * thẻ/entity (< &), không quá 500 ký tự. Chỉ những chuỗi pipeline sẽ gửi
+     * NGUYÊN VEN cho bộ dịch (không bị che mặt na) mới khớp khóa bộ nhớ dịch
+     * — chuỗi có placeholder đi đường riêng nên loại khỏi lô. Bỏ quote bọc
+     * ngoài Y HỆT engine ([QuoteWrapper.split] trước khi dịch) để khóa bộ nhớ
+     * trùng khớp khi worker lẻ tra lại.
+     */
+    private fun batchCandidate(body: String): String? {
+        if (body.length > 500) return null
+        val text = (QuoteWrapper.split(body)?.inner ?: body).trim()
+        if (text.isEmpty()) return null
+        if (text.any { it == '<' || it == '&' || it == '%' }) return null
+        return text
+    }
+
+    /**
+     * Chạy pre-pass batch CHO MỘT lô quét: chia [texts] thành tối đa
+     * [PARALLEL_WARMUP] slice, mỗi slice gọi [ProviderChain.translateBatch]
+     * (bên trong đã chia lô 20 chuỗi/request). Callback của scanner không
+     * phải suspend nên dùng runBlocking chặn thread quét — 6 worker vẫn đang
+     * dịch các lô TRƯỚC đó trên thread khác, không ai chờ ai. Trả về số chuỗi
+     * đã được phục vụ (đã ghi vào bộ nhớ dịch).
+     */
+    private fun warmupBatch(chain: ProviderChain, texts: List<String>): Int = runBlocking {
+        if (texts.size <= PARALLEL_WARMUP) {
+            chain.translateBatch(texts).size
+        } else {
+            val slices = texts.chunked(
+                kotlin.math.ceil(texts.size / PARALLEL_WARMUP.toDouble()).toInt()
+            )
+            coroutineScope {
+                slices.map { slice ->
+                    async(Dispatchers.IO) { chain.translateBatch(slice).size }
+                }.sumOf { it.await() }
+            }
+        }
     }
 
     // ------------------------------------------------------------------
