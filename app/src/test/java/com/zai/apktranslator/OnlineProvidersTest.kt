@@ -9,6 +9,7 @@ import com.zai.apktranslator.translate.lingvaCode
 import com.zai.apktranslator.translate.lingvaResponse
 import com.zai.apktranslator.translate.onlineJson
 import kotlinx.coroutines.test.runTest
+import kotlinx.serialization.encodeToString
 import okhttp3.OkHttpClient
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
@@ -28,6 +29,8 @@ import java.net.SocketTimeoutException
  * tiếp, chuẩn hoá endpoint OpenAI, header Bearer, làm sạch đầu ra LLM.
  * v2.5.0 — + retry/backoff: lỗi tạm thời (429/5xx/timeout) được thử lại,
  * lỗi vĩnh viễn (401/404/JSON hỏng) không thử lại.
+ * v2.6.0 — + batch AI: mảng JSON vào -> mảng JSON ra, giữ đúng thứ tự,
+ * chia lô, echo/rỗng null mềm, lệch kích thước null cả lô, 429 retry.
  */
 class OnlineProvidersTest {
 
@@ -292,5 +295,126 @@ class OnlineProvidersTest {
         assertEquals("Mở tệp %s", provider.translate("Open %s"))
         val recorded = server.takeRequest()
         assertTrue(recorded.body.readUtf8().contains("exactly unchanged"))
+    }
+
+    // ------------------------------------------------------------------
+    // v2.6.0 — Batch AI (mảng JSON vào -> mảng JSON ra)
+    // ------------------------------------------------------------------
+
+    @Test
+    fun `batch dịch mảng JSON giữ đúng thứ tự và gom một request`() = runTest {
+        server.enqueue(
+            MockResponse().setResponseCode(200).setBody(
+                chatCompletionResponse(
+                    onlineJson.encodeToString(listOf("Xin chào", "Hủy", "Được"))
+                )
+            )
+        )
+        val provider = OpenAiCompatibleProvider(
+            endpoint = server.url("/v1").toString().trimEnd('/'),
+            apiKey = "k", model = "m",
+            sourceLang = "en", targetLang = "vi", client = client
+        )
+        val out = provider.translateBatch(listOf("Hello", "Cancel", "OK"), batchSize = 10)
+        assertEquals(listOf("Xin chào", "Hủy", "Được"), out)
+        val recorded = server.takeRequest()
+        val body = onlineJson.decodeFromString<ChatCompletionRequest>(recorded.body.readUtf8())
+        assertEquals("[\"Hello\",\"Cancel\",\"OK\"]", body.messages[1].content)
+        assertTrue(body.messages[0].content.contains("JSON array"))
+        // 3 chuỗi chỉ tốn MỘT request (thay vì 3)
+        assertEquals(1, server.requestCount)
+    }
+
+    @Test
+    fun `batch chia lô đúng khi vượt batchSize và giữ thứ tự toàn cục`() = runTest {
+        val texts = (1..25).map { "Text $it" }
+        server.enqueue(
+            MockResponse().setResponseCode(200)
+                .setBody(chatCompletionResponse(onlineJson.encodeToString((1..20).map { "Bản dịch $it" })))
+        )
+        server.enqueue(
+            MockResponse().setResponseCode(200)
+                .setBody(chatCompletionResponse(onlineJson.encodeToString((21..25).map { "Bản dịch $it" })))
+        )
+        val provider = OpenAiCompatibleProvider(
+            endpoint = server.url("/v1").toString().trimEnd('/'),
+            apiKey = "k", model = "m",
+            sourceLang = "en", targetLang = "vi", client = client
+        )
+        val out = provider.translateBatch(texts, batchSize = 20)
+        assertEquals(25, out.size)
+        assertEquals("Bản dịch 1", out[0])
+        assertEquals("Bản dịch 20", out[19])
+        assertEquals("Bản dịch 21", out[20])
+        assertEquals("Bản dịch 25", out[24])
+        assertEquals(2, server.requestCount)
+    }
+
+    @Test
+    fun `batch echo rỗng trả null mềm không chết lô`() = runTest {
+        server.enqueue(
+            MockResponse().setResponseCode(200)
+                .setBody(chatCompletionResponse(onlineJson.encodeToString(listOf("Hello", "", "Được"))))
+        )
+        val provider = OpenAiCompatibleProvider(
+            endpoint = server.url("/v1").toString().trimEnd('/'),
+            apiKey = "k", model = "m",
+            sourceLang = "en", targetLang = "vi", client = client
+        )
+        val out = provider.translateBatch(listOf("Hello", "Blank", "OK"), batchSize = 10)
+        assertNull(out[0]) // echo bản gốc
+        assertNull(out[1]) // rỗng
+        assertEquals("Được", out[2])
+    }
+
+    @Test
+    fun `batch phản hồi lệch kích thước trả null cả lô không ghép lệch thứ tự`() = runTest {
+        server.enqueue(
+            MockResponse().setResponseCode(200)
+                .setBody(chatCompletionResponse(onlineJson.encodeToString(listOf("Một", "Hai"))))
+        )
+        val provider = OpenAiCompatibleProvider(
+            endpoint = server.url("/v1").toString().trimEnd('/'),
+            apiKey = "k", model = "m",
+            sourceLang = "en", targetLang = "vi", client = client
+        )
+        val out = provider.translateBatch(listOf("One", "Two", "Three"), batchSize = 10)
+        assertEquals(listOf<String?>(null, null, null), out)
+        assertEquals(1, server.requestCount)
+    }
+
+    @Test
+    fun `batch 429 rate limit được thử lại rồi thành công`() = runTest {
+        server.enqueue(MockResponse().setResponseCode(429))
+        server.enqueue(
+            MockResponse().setResponseCode(200)
+                .setBody(chatCompletionResponse(onlineJson.encodeToString(listOf("Chào"))))
+        )
+        val provider = OpenAiCompatibleProvider(
+            endpoint = server.url("/v1").toString().trimEnd('/'),
+            apiKey = "k", model = "m",
+            sourceLang = "en", targetLang = "vi", client = client
+        )
+        assertEquals(listOf("Chào"), provider.translateBatch(listOf("Hello"), batchSize = 10))
+        assertEquals(2, server.requestCount)
+    }
+
+    @Test
+    fun `tách mảng JSON từ đầu ra có fence và chữ thừa`() {
+        assertEquals(
+            listOf("Xin chào", "Hủy"),
+            OpenAiCompatibleProvider.parseBatchArray("```json\n[\"Xin chào\", \"Hủy\"]\n```", 2)
+        )
+        assertEquals(
+            listOf("A", "B"),
+            OpenAiCompatibleProvider.parseBatchArray("Here you go: [\"A\",\"B\"] hope it helps", 2)
+        )
+        // Mảng 2 phần tử nhưng kỳ vọng 3 -> ném (tuyệt đối không ghép lệch thứ tự)
+        try {
+            OpenAiCompatibleProvider.parseBatchArray("[\"A\",\"B\"]", 3)
+            throw AssertionError("phải ném khi lệch kích thước")
+        } catch (expected: IllegalStateException) {
+            // đúng hành vi mong muốn
+        }
     }
 }
