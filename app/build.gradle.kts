@@ -19,9 +19,9 @@ android {
         applicationId = "com.zai.apktranslator"
         minSdk = 24
         targetSdk = 34
-        // v2.5.0 — bump version: push main là release workflow tự tạo Release v2.5.0
-        versionCode = 19
-        versionName = "2.5.0"
+        // v2.6.0 — bump version: push main là release workflow tự tạo Release v2.6.0
+        versionCode = 20
+        versionName = "2.6.0"
     }
 
     buildTypes {
