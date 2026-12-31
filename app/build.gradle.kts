@@ -61,7 +61,13 @@ dependencies {
     implementation(libs.kotlinx.coroutines.play.services)
 
     // ML Kit On-Device Translation: AI dich offline, mien phi, khong can API key
-    implementation(libs.mlkit.translate)
+    // v2.5.0 — exclude okhttp 3.0.0 cổ mà ML Kit kéo theo: khi app dùng
+    // okhttp-android 5.x (module khác tên nên Gradle không tự gộp) thì 2 bản
+    // okhttp cùng tồn tại → checkDebugDuplicateClasses chặn đóng gói APK.
+    // Lớp okhttp3 vẫn có đầy đủ từ okhttp-android 5.3.2 nên ML Kit chạy bình thường.
+    implementation(libs.mlkit.translate) {
+        exclude(group = "com.squareup.okhttp3", module = "okhttp")
+    }
 
     // v2.2.0 — ML Kit Language Identification: AI tu nhan dien ngon ngu
     // (tuy chon "Tu dong" cho ngon ngu nguon — khong phai doan thu cong)
