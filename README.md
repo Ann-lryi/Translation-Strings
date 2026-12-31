@@ -10,6 +10,7 @@
 - **Dịch nguyên cả câu bằng mặt nạ (mới v1.6.0)** — placeholder/thẻ/entity bị đậy bằng mặt nạ có số thứ tự, máy dịch nhìn thấy nguyên câu hoàn chỉnh nên dịch đúng ngữ cảnh ("Page %d of %d" không còn bị cắt thành từng mảnh).
 - **Chuỗi nhà cung cấp 5 lớp + AI online (mới v2.4.0)** — bộ nhớ dịch → so khớp mờ → ML Kit → Lingva (online miễn phí) → AI OpenAI-compatible (OpenAI/Gemini/DeepSeek/Groq/OpenRouter/Ollama) — cấu hình trong app, không cấu hình gì vẫn dịch offline như cũ.
 - **Tự kiểm tra bản cập nhật (mới v2.5.0)** — nút trong "Cài đặt backend dịch" hỏi GitHub Releases: có bản mới thì dialog kèm ghi chú + link tải APK; lỗi mạng tạm thời (429/5xx/timeout) tự thử lại với backoff luỹ thừa; toolchain Kotlin 2.2.21 + OkHttp 5.5.1 + Dependabot.
+- **Gom batch AI + xuất/nhập TM + Material You (mới v2.6.0)** — các chuỗi sạch gói thành mảng JSON gửi MỘT request AI (giảm 10-50 lần số request); xuất/nhập bộ nhớ dịch TMX/CSV (chuẩn CAT + bảng tính); màu động theo wallpaper Android 12+.
 
 ---
 
@@ -52,7 +53,7 @@ Ngoài ra, tiến độ được **lưu tự động với hash của chuỗi g�
       chuỗi >1500 ký tự được chia theo câu)
  4. VietnamesePolisher + UiGlossary.polish — làm mềm 2 lớp (thuật ngữ,
                             từ lặp, viết hoa, dấu câu, "xoá"→"xóa"...)
- 5. AaptSanitizer + Spacing — escape ĐÚNG QUY ƯỚC TỆP (aapt: \', \"; plain:
+ 5. AaptSanitizer + Spacing — escape ĐÚNG QUY ỚC TỆP (aapt: \', \"; plain:
                             giữ raw), thêm khoảng trắng quanh token với nguồn
                             không dấu cách (Trung/Nhật/Thái...)
  6. QaChecks + OutputGuard — hơn 25 bất biến; vi phạm ERROR → không xuất,
@@ -61,7 +62,7 @@ Ngoài ra, tiến độ được **lưu tự động với hash của chuỗi g�
                             OutputGuard chặn nốt chuỗi phá tệp
 ```
 
-Máy dịch được tách khỏi engine qua giao diện `TextTranslator` — toàn bộ logic trên **chạy được unit test trên JVM** (164 test) với bộ dịch giả lập; backend nào (ML Kit, LLM, mô hình cục bộ) cũng đi qua cùng lớp mặt nạ và cùng cổng QA.
+Máy dịch được tách khỏi engine qua giao diện `TextTranslator` — toàn bộ logic trên **chạy được unit test trên JVM** (179 test) với bộ dịch giả lập; backend nào (ML Kit, LLM, mô hình cục bộ) cũng đi qua cùng lớp mặt nạ và cùng cổng QA.
 
 **v2.4.0 — bên ngoài engine còn có CHUỖI NHÀ CUNG CẤP 5 LỚP** (học từ playtranslate), cấu hình được trong "Cài đặt backend dịch":
 
@@ -74,6 +75,14 @@ Bộ nhớ dịch (Room, trả NGAY bản dịch chuẩn)
 ```
 
 Nguồn online chỉ xuất hiện khi người dùng bật trong "Cài đặt backend dịch" — không cấu hình gì thì app vẫn dịch hoàn toàn offline như các phiên bản trước.
+
+**v2.6.0 — GOM BATCH REQUEST AI (giảm 10-50 lần số request)**: các chuỗi "sạch" (không placeholder/thẻ/entity — những chuỗi pipeline gửi NGUYÊN VEN cho bộ dịch) được gom thành MỘT mảng JSON gửi một request thay vì từng chuỗi; kết quả ghi vào bộ nhớ dịch nên 6 worker lẻ phục vụ NGAY không gọi lại AI. Chuỗi có placeholder đi đường lẻ như cũ — an toàn tuyệt đối:
+
+```
+Quét lô chuỗi → lọc chuỗi sạch → mảng JSON ["Hello","Cancel",…] (1 request / 20 chuỗi)
+→ phản hồi mảng JSON CÙNG THỨ TỰ → lệch kích thước = cả lô null mềm (không ghép lệch)
+→ ghi bộ nhớ dịch → worker lẻ tra bộ nhớ trả NGAY (0 request AI thêm)
+```
 
 ## 3. Build APK — 2 cách
 
@@ -88,7 +97,7 @@ Repo này đã kèm sẵn workflow `.github/workflows/build-apk.yml`:
    - Tab **Actions** → lần chạy vừa xong → mục **Artifacts** → `ApkTranslator-debug-apk`.
 4. Copy APK vào điện thoại, cài đặt như bình thường.
 
-Trình tự trong CI (v1.8.0): **QA dữ liệu Python → 164 unit test JVM → mới đóng gói APK**. Test hỏng thì không build APK, không phát hành APK lỗi.
+Trình tự trong CI (v1.8.0): **QA dữ liệu Python → 179 unit test JVM → mới đóng gói APK**. Test hỏng thì không build APK, không phát hành APK lỗi.
 
 ### Cách B: Dùng Android Studio
 
@@ -148,6 +157,7 @@ máy chủ<TAB>server
 
 ## 6. Tính năng theo từng bản
 
+- **v2.6.0 — GOM BATCH AI + XUẤT/NHẬP BỘ NHỚ DỊCH + MATERIAL YOU**: **dịch theo lô** — chuỗi "sạch" (không placeholder/thẻ/entity) gói thành mảng JSON gửi MỘT request AI thay vì từng chuỗi (giảm 10-50 lần số request: đỡ đốt rate limit/chi phí/RTT); `translateBatch` giữ đúng thứ tự, phản hồi lệch kích thước = cả lô null mềm (tuyệt đối không ghép lệch); retry tạm thời y hệt dịch lẻ; pre-pass trong worker nền (4 slice song song) ấm bộ nhớ dịch trước khi worker lẻ chạy — worker phục vụ NGAY từ bộ nhớ; **xuất/nhập TM** trong Cài đặt: TMX 1.4 chuẩn trao đổi CAT (OmegaT/Trados/memoQ dùng được) + CSV RFC 4180 (bảng tính) — nhập qua SAF không cần quyền, tự loại rỗng/"null", bản trùng đè bằng bản nhập, parse khoan dung file ngoài (entity XML đầy đủ, lang biến thể en-US↔en, tu thiếu phía bỏ qua không chết import); **Material You** — màu động theo wallpaper Android 12+ (Application class `App.kt` + DynamicColors; Android 11 trở xuống giữ bảng màu tĩnh); +15 test (8 batch MockWebServer + 7 ExchangeTest — tổng 179 test JVM).
 - **v2.5.0 — toolchain 2026 + retry/backoff + tự kiểm tra bản cập nhật**: nâng cấp **Kotlin 2.2.21 (K2)**, KSP 2.2.21-2.0.5 (chạy KSP2 — KSP1 không tương thích Kotlin 2.3+ nên dòng 2.3 sẽ nâng khi Room + AGP sẵn sàng), **OkHttp 5.5.1** (artifact `okhttp-android` — chuẩn Android từ dòng 5.x), kotlinx-serialization 1.9.0, coroutines 1.10.2, **Room 2.7.2** (hỗ trợ KSP2), DSL `compilerOptions` thay `kotlinOptions`; **retry + backoff luỹ thừa** cho nhà cung cấp online — lỗi tạm thời (429 rate limit, 5xx, timeout, mất kết nối) tự thử lại tối đa 2 lần (400ms → 800ms), lỗi vĩnh viễn (401 sai key, 404 sai URL, JSON hỏng) KHÔNG thử lại; **nút "Kiểm tra bản cập nhật"** trong Cài đặt: hỏi GitHub Releases API, so sánh semver đúng (2.10.0 > 2.9.9), bỏ qua draft/prerelease, có bản mới thì dialog kèm ghi chú phát hành + nút tải mở trang Release (lỗi mạng/rate limit im lặng không làm phiền); **Dependabot** tự mở PR nâng cấp dependency Gradle hàng tuần (cố ý không bật ecosystem github-actions — không đụng workflows); +8 test (3 retry/backoff + 5 UpdateCheckerTest qua MockWebServer — tổng cộng 164 test JVM).
 - **v2.4.0 — Hiện đại hóa 2027 (học từ repo playtranslate)**: **toolchain mới** — version catalog `libs.versions.toml`, AGP 8.6.1, **Kotlin 2.0.21 (K2 compiler biên dịch nhanh hơn hẳn)**, KSP 2.0.21, compileSdk 35, OkHttp 4.12, kotlinx-serialization 1.7.3, DataStore Preferences; **chuỗi nhà cung cấp 5 lớp** (bộ nhớ → so khớp mờ → ML Kit → Lingva online miễn phí → AI OpenAI-compatible 1 class dùng chung cho OpenAI/Gemini/DeepSeek/Groq/OpenRouter/Ollama — chỉ cần URL + key + model); **màn hình "Cài đặt backend dịch"** (bật/tắt Lingva, nhập endpoint AI — key lưu riêng tư trong máy); **so khớp mờ bộ nhớ dịch**: chuỗi chỉ khác chút ít giữa các phiên bản APK ("Settings" vs "Settings!") được trả bản dịch đã chấm ngay lập tức không cần AI — an toàn nhờ bắt buộc cùng hồ sơ placeholder/thẻ XML; **thống kê thêm nguồn mới** (khớp mờ, Lingva, AI endpoint); **12 test MockWebServer** kiểm nhà cung cấp online KHÔNG cần internet + 17 test so khớp mờ (tổng cộng 90 test JVM) trong CI; endpoint AI tự chuẩn hoá (…/v1 hay …/v1/chat/completions đều dùng được), suy giam sau 3 lỗi liên tiếp, đầu ra LLM tự làm sạch fence/quote, prompt giữ nguyên placeholder %1$s/%s/%d và thẻ HTML/XML.
 - **v2.3.0 — bộ nhớ dịch + chuỗi nhà cung cấp + xem trước/sửa tay + soát định dạng + thống kê + song song + dịch nền + container + backup** (10 tính năng được người dùng chọn): Translation Memory Room theo hash(văn bản gốc + cặp ngôn ngữ); chuỗi ProviderChain kiến trúc fallback; màn hình xem trước/chỉnh sửa; soát an toàn định dạng trước khi đóng gói; báo cáo thống kê theo nguồn dịch; quét theo lô + tải mô hình song song; 6 worker; dịch trong nền WorkManager với thông báo tiến trình + ETA; container XAPK/APKS/APKM; backup bản gốc giữ 3 bản.
@@ -173,7 +183,7 @@ máy chủ<TAB>server
 
 ## 8. Kiểm thử & QA
 
-- **164 unit test JVM** (không cần thiết bị/emulator) khóa toàn bộ logic: bất biến aapt (Phase1RegressionTest cho D1–D17), pipeline mặt nạ (MaskedPipelineTest, MaskLabTest), kho corpus bất biến (InvariantCorpusTest), cổng QA (QaChecksTest, QaGateTest), vòng đọc→dịch→ghép = tệp gốc (EndToEndTest), script (ScriptsTest), **an toàn đóng gói (RepackSafetyTest cho D18–D23 + OutputGuard)**; v2.4.0 thêm **OnlineProvidersTest** (12 test MockWebServer — nhà cung cấp online không cần internet) và **FuzzyMatchTest** (17 test so khớp mờ); v2.5.0 thêm **UpdateCheckerTest** (5 test MockWebServer — GitHub Releases) + 3 test retry/backoff. CI chạy test trước khi đóng gói — test hỏng thì không phát hành APK.
+- **179 unit test JVM** (không cần thiết bị/emulator) khóa toàn bộ logic: bất biến aapt (Phase1RegressionTest cho D1–D17), pipeline mặt nạ (MaskedPipelineTest, MaskLabTest), kho corpus bất biến (InvariantCorpusTest), cổng QA (QaChecksTest, QaGateTest), vòng đọc→dịch→ghép = tệp gốc (EndToEndTest), script (ScriptsTest), **an toàn đóng gói (RepackSafetyTest cho D18–D23 + OutputGuard)**; v2.4.0 thêm **OnlineProvidersTest** (MockWebServer — nhà cung cấp online không cần internet) và **FuzzyMatchTest** (17 test so khớp mờ); v2.5.0 thêm **UpdateCheckerTest** (5 test MockWebServer — GitHub Releases) + 3 test retry/backoff; v2.6.0 thêm **8 test batch AI** (thứ tự mảng, chia lô, echo/rỗng, lệch kích thước, 429 retry, bộ nhớ chặn trước AI) và **ExchangeTest** (7 test TMX/CSV round-trip + RFC4180). CI chạy test trước khi đóng gói — test hỏng thì không phát hành APK.
 - **QA Python** (chạy trong CI và chạy tay được ngay trên repo):
   - `scripts/test_quality_v2.py` — mô phỏng pipeline ngôn ngữ (từ điển, sổ câu, làm mềm, tổng hợp) — 45 khẳng định;
   - `scripts/qa_v140_cjk.py` — mô phỏng logic chống "dính" tiếng Trung trên 126 chuỗi Trung thực tế — 13 nhóm kiểm tra (A–E).
@@ -189,78 +199,84 @@ python3 scripts/qa_v140_cjk.py
 
 ```
 app/src/main/java/com/zai/apktranslator/
-├── MainActivity.kt              # Chọn thư mục, quét tệp song song (4 luồng), chọn ngôn ngữ nguồn, lưu ScanCache
+├── App.kt                      # (mới v2.6.0) Application class: bật Material You màu động Android 12+
+├── MainActivity.kt             # Chọn thư mục, quét tệp song song (4 luồng), chọn ngôn ngữ nguồn, lưu ScanCache
 │                                #   + v2.4.0: nút "Cài đặt backend dịch" mở SettingsActivity
-├── SettingsActivity.kt          # (mới v2.4.0) Cài đặt backend: bật Lingva, AI endpoint/key/model + v2.5.0 nút kiểm tra cập nhật
-├── ApkModeActivity.kt           # Dịch trực tiếp file APK: quét arsc + binary XML → dịch 6 worker qua chuỗi 5 lớp
+├── SettingsActivity.kt         # (mới v2.4.0) Cài đặt backend: bật Lingva, AI endpoint/key/model
+│                                #   + v2.5.0 nút kiểm tra cập nhật + v2.6.0 xuất/nhập TM (TMX/CSV)
+├── ApkModeActivity.kt          # Dịch trực tiếp file APK: quét arsc + binary XML → dịch 6 worker qua chuỗi 5 lớp
 │                                #   → đóng gói, ký apksig, backup, container XAPK, xem trước, thống kê, dịch nền
 ├── core/
-│   ├── ResourceModels.kt        # Mô hình dữ liệu (ResFile, TranslatableUnit, EscapeMode) + PIPELINE_VERSION
-│   ├── ScanCache.kt             # Cache kết quả quét/parse giữa 2 màn hình — không quét 2 lần
-│   ├── ResParser.kt             # Parser raw-text: tìm <string>/<item>/<plurals> + vị trí body, che comment,
+│   ├── ResourceModels.kt       # Mô hình dữ liệu (ResFile, TranslatableUnit, EscapeMode) + PIPELINE_VERSION
+│   ├── ScanCache.kt            # Cache kết quả quét/parse giữa 2 màn hình — không quét 2 lần
+│   ├── ResParser.kt            # Parser raw-text: tìm <string>/<item>/<plurals> + vị trí body, che comment,
 │   │                            #   tự nhận diện quy ước escape của tệp (PLAIN/AAPT)
-│   ├── AaptRules.kt             # PlaceholderProtector (tách token: entity kép, newline RAW, {tu_khoa}...)
+│   ├── AaptRules.kt            # PlaceholderProtector (tách token: entity kép, newline RAW, {tu_khoa}...)
 │   │                            #   + AaptSanitizer (escape đúng quy ước, positionify) + QuoteWrapper
-│   ├── Scripts.kt               # Phân loại chữ viết theo dải Unicode (Hán, Kana, Thái...)
-│   ├── ResScanner.kt            # Quét XML qua SAF
-│   ├── ResSplicer.kt            # Ghép bản dịch vào raw text qua cổng OutputGuard (thuần Kotlin)
-│   ├── OutputGuard.kt           # Cổng an toàn đóng gói: chuỗi hỏng → bản gốc, tệp lệch cấu trúc → hoàn nguyên
-│   ├── FuzzyMatch.kt            # (mới v2.4.0) Jaro-Winkler + Levenshtein chuẩn hoá, hồ sơ placeholder/thẻ XML
-│   └── Exporter.kt              # Tạo values-vi/, ghi tệp (ghi đè cùng tên), fallback bộ nhớ app
+│   ├── Scripts.kt              # Phân loại chữ viết theo dải Unicode (Hán, Kana, Thái...)
+│   ├── ResScanner.kt           # Quét XML qua SAF
+│   ├── ResSplicer.kt           # Ghép bản dịch vào raw text qua cổng OutputGuard (thuần Kotlin)
+│   ├── OutputGuard.kt          # Cổng an toàn đóng gói: chuỗi hỏng → bản gốc, tệp lệch cấu trúc → hoàn nguyên
+│   ├── FuzzyMatch.kt           # (mới v2.4.0) Jaro-Winkler + Levenshtein chuẩn hoá, hồ sơ placeholder/thẻ XML
+│   └── Exporter.kt             # Tạo values-vi/, ghi tệp (ghi đè cùng tên), fallback bộ nhớ app
 ├── translate/
-│   ├── TextTranslator.kt        # Giao diện bộ dịch — engine test JVM được, thay backend không sửa engine
-│   ├── MlKitTranslator.kt       # AI dịch offline ML Kit (timeout thích ứng + chia câu >1500 ký tự + echo-guard + suy giảm thích ứng GMS)
-│   ├── OnlineProviders.kt       # (mới v2.4.0) LingvaProvider (online miễn phí, không key) + OpenAiCompatibleProvider
-│   │                            #   (OpenAI/Gemini/DeepSeek/Groq/OpenRouter/Ollama) — OkHttp + kotlinx-serialization
-│   ├── ProviderChain.kt         # Chuỗi nhà cung cấp 5 lớp (memory → memory-fuzzy → mlkit → lingva → ai) + TranslateStats
-│   ├── TranslationEngine.kt     # Pipeline 1 chuỗi: mặt nạ nguyên câu → từ điển → router Trung → dịch → làm mềm → escape đúng quy ước → cổng QA
-│   ├── MaskCodec.kt             # MaskStyle/MaskHealth/MaskedLines — dịch nguyên câu bằng mặt nạ {0}/[#1] + MaskLab đo thực nghiệm
-│   ├── Cjk.kt                   # Nhận diện chữ CJK + bảng Phồn→Giản 3.751 ký tự (sinh từ OpenCC)
-│   ├── UiGlossary.kt            # Từ điển UI chuẩn 808 nhãn (Anh) + 280 nhãn Trung→Việt + bộ tự nhiên hóa
-│   ├── Phrasebook.kt            # Sổ câu nguyên khối 142 câu (tiếng Anh + tiếng Trung)
-│   ├── ZhDictionary.kt          # Động cơ từ điển offline 1303 mục Trung→Việt (blob nén DEFLATE+Base64)
+│   ├── TextTranslator.kt       # Giao diện bộ dịch — engine test JVM được, thay backend không sửa engine
+│   ├── MlKitTranslator.kt      # AI dịch offline ML Kit (timeout thích ứng + chia câu >1500 ký tự + echo-guard + suy giảm thích ứng GMS)
+│   ├── OnlineProviders.kt      # (mới v2.4.0) LingvaProvider + OpenAiCompatibleProvider
+│   │                            #   + v2.6.0 translateBatch: mảng JSON vào -> mảng JSON ra (giảm 10-50x request)
+│   ├── ProviderChain.kt        # Chuỗi nhà cung cấp 5 lớp (memory → memory-fuzzy → mlkit → lingva → ai) + TranslateStats
+│   │                            #   + v2.6.0 translateBatch: bộ nhớ -> khớp mờ -> AI mảng JSON, ghi ngược bộ nhớ
+│   ├── TranslationEngine.kt    # Pipeline 1 chuỗi: mặt nạ nguyên câu → từ điển → router Trung → dịch → làm mềm → escape đúng quy ước → cổng QA
+│   ├── MaskCodec.kt            # MaskStyle/MaskHealth/MaskedLines — dịch nguyên câu bằng mặt nạ {0}/[#1] + MaskLab đo thực nghiệm
+│   ├── Cjk.kt                  # Nhận diện chữ CJK + bảng Phồn→Giản 3.751 ký tự (sinh từ OpenCC)
+│   ├── UiGlossary.kt           # Từ điển UI chuẩn 808 nhãn (Anh) + 280 nhãn Trung→Việt + bộ tự nhiên hóa
+│   ├── Phrasebook.kt           # Sổ câu nguyên khối 142 câu (tiếng Anh + tiếng Trung)
+│   ├── ZhDictionary.kt         # Động cơ từ điển offline 1303 mục Trung→Việt (blob nén DEFLATE+Base64)
 │   ├── ZhDictData1.kt / ZhDictData2.kt  # Dữ liệu từ điển offline (2 phần)
-│   ├── ZhDictionaryExt.kt       # Phân đoạn khớp dài nhất + đảo ngữ sở hữu cho câu dài
-│   ├── UserGlossary.kt          # Từ điển thuật ngữ người dùng (TSV, cờ cs/dnt/name=)
-│   ├── VietnamesePolisher.kt    # Lớp tự nhiên hóa chuyên sâu tiếng Việt (thuật ngữ theo từ khóa gốc, từ lặp, viết hoa)
-│   └── Spacing.kt               # Thêm khoảng trắng quanh token cho nguồn không dấu cách (Trung/Nhật/Thái...)
+│   ├── ZhDictionaryExt.kt      # Phân đoạn khớp dài nhất + đảo ngữ sở hữu cho câu dài
+│   ├── UserGlossary.kt         # Từ điển thuật ngữ người dùng (TSV, cờ cs/dnt/name=)
+│   ├── VietnamesePolisher.kt   # Lớp tự nhiên hóa chuyên sâu tiếng Việt (thuật ngữ theo từ khóa gốc, từ lặp, viết hoa)
+│   └── Spacing.kt              # Thêm khoảng trắng quanh token cho nguồn không dấu cách (Trung/Nhật/Thái...)
 ├── qa/
-│   ├── QaChecks.kt              # Cổng QA: kiểm tra bất biến (ERROR chặn xuất, WARN ghi báo cáo; + EMOJI_MISMATCH, NEWLINE_MISMATCH)
-│   ├── QaReport.kt              # Thu kết quả đa luồng + xuất qa-report.tsv
-│   └── QaSink.kt                # Giao diện nhận kết quả QA
+│   ├── QaChecks.kt             # Cổng QA: kiểm tra bất biến (ERROR chặn xuất, WARN ghi báo cáo; + EMOJI_MISMATCH, NEWLINE_MISMATCH)
+│   ├── QaReport.kt             # Thu kết quả đa luồng + xuất qa-report.tsv
+│   └── QaSink.kt               # Giao diện nhận kết quả QA
 ├── store/
-│   ├── CheckpointStore.kt       # Lưu tiến độ (jsonl, ghi lô 25 dòng) — tính năng dịch tiếp
-│   ├── TranslationDb.kt         # (v2.3.0) Room DB bộ nhớ dịch + truy vấn ứng viên khớp mờ (v2.4.0)
-│   ├── TranslationMemory.kt     # (v2.3.0) Bộ nhớ dịch theo hash + v2.4.0: lookupFuzzy (ngưỡng 0.92, lọc an toàn định dạng)
-│   └── SettingsStore.kt         # (mới v2.4.0) DataStore Preferences: bật Lingva, AI endpoint/key/model
+│   ├── CheckpointStore.kt      # Lưu tiến độ (jsonl, ghi lô 25 dòng) — tính năng dịch tiếp
+│   ├── TranslationDb.kt        # (v2.3.0) Room DB bộ nhớ dịch + truy vấn ứng viên khớp mờ (v2.4.0) + entriesForPair (v2.6.0)
+│   ├── TranslationMemory.kt    # (v2.3.0) Bộ nhớ dịch theo hash + v2.4.0: lookupFuzzy + v2.6.0: entries() cho xuất TM
+│   ├── Exchange.kt             # (mới v2.6.0) Xuất/nhập TMX 1.4 + CSV RFC 4180: parse khoan dung, unescape entity đầy đủ, quote chuẩn
+│   └── SettingsStore.kt        # (mới v2.4.0) DataStore Preferences: bật Lingva, AI endpoint/key/model
 ├── update/
-│   └── UpdateChecker.kt         # (mới v2.5.0) GitHub Releases API: so sánh semver, bỏ draft/prerelease, lỗi mạng im lặng
+│   └── UpdateChecker.kt        # (mới v2.5.0) GitHub Releases API: so sánh semver, bỏ draft/prerelease, lỗi mạng im lặng
 ├── apk/
 │   ├── ApkScan.kt / ApkScanBuilder.kt / ApkScanner.kt  # Quét chuỗi arsc + binary XML + assets
 │   ├── ApkTextRuns.kt / ApkWriter.kt   # Ghi bản dịch vào arsc/XML + đóng gói
-│   ├── ApkSignerUtil.kt         # Ký lại APK (v2/v3, v1 khi minSdk<24)
-│   ├── ApkTranslateWorker.kt    # (v2.3.0) Dịch trong nền WorkManager — thông báo tiến trình + ETA, chuỗi 5 lớp (v2.4.0)
+│   ├── ApkSignerUtil.kt        # Ký lại APK (v2/v3, v1 khi minSdk<24)
+│   ├── ApkTranslateWorker.kt   # (v2.3.0) Dịch trong nền WorkManager — thông báo tiến trình + ETA, chuỗi 5 lớp (v2.4.0)
+│   │                            #   + v2.6.0 pre-pass batch AI 4 slice song song cho chuỗi sạch
 │   ├── ApkContainer.kt / ApkBackup.kt  # (v2.3.0) Container XAPK/APKS/APKM + backup bản gốc
 │   ├── ReviewActivity.kt / ReviewSession.kt  # (v2.3.0) Xem trước & chỉnh sửa bản dịch
-│   └── ApkOutput.kt             # Đóng gói kết quả + copy Download + share/install intent
+│   └── ApkOutput.kt            # Đóng gói kết quả + copy Download + share/install intent
 └── ui/
-    ├── FileAdapter.kt           # RecyclerView danh sách tệp (DiffUtil)
-    └── LogAdapter.kt            # RecyclerView bản dịch trực tiếp (DiffUtil)
+    ├── FileAdapter.kt          # RecyclerView danh sách tệp (DiffUtil)
+    └── LogAdapter.kt           # RecyclerView bản dịch trực tiếp (DiffUtil)
 
 app/src/test/java/com/zai/apktranslator/
-├── RepackSafetyTest.kt          # 9 test an toàn đóng gói (D18–D23 + OutputGuard)
-├── OnlineProvidersTest.kt       # (v2.4.0) 15 test MockWebServer: Lingva + OpenAI-compatible + retry/backoff
-├── UpdateCheckerTest.kt         # (mới v2.5.0) 5 test MockWebServer: kiểm tra bản cập nhật GitHub Releases
-├── FuzzyMatchTest.kt            # (mới v2.4.0) 17 test so khớp mờ + tích hợp chuỗi
-├── ProviderChainTest.kt ...     # 164 test JVM tổng cộng (khóa toàn bộ pipeline)
+├── RepackSafetyTest.kt         # 9 test an toàn đóng gói (D18–D23 + OutputGuard)
+├── OnlineProvidersTest.kt      # (v2.4.0) 21 test MockWebServer: Lingva + OpenAI-compatible + retry/backoff + batch AI (v2.6.0)
+├── UpdateCheckerTest.kt        # (mới v2.5.0) 5 test MockWebServer: kiểm tra bản cập nhật GitHub Releases
+├── ExchangeTest.kt             # (mới v2.6.0) 7 test TMX/CSV round-trip + entity XML đầy đủ + RFC4180
+├── FuzzyMatchTest.kt           # (mới v2.4.0) 17 test so khớp mờ + tích hợp chuỗi
+├── ProviderChainTest.kt ...    # 179 test JVM tổng cộng (khóa toàn bộ pipeline)
 
 scripts/
-├── gen_t2s.py                   # Sinh bảng Phồn→Giản từ OpenCC → Cjk.kt (không viết tay)
-├── test_quality_v2.py           # QA mô phỏng pipeline ngôn ngữ (45 khẳng định)
-├── qa_v140_cjk.py               # QA v1.4.0: logic chống "dính" tiếng Trung trên 126 chuỗi thực tế
-└── upgrade/apply_v160.py        # Script áp các vá v1.6.0 còn hoãn (đã áp xong, giữ lại để tham khảo)
+├── gen_t2s.py                  # Sinh bảng Phồn→Giản từ OpenCC → Cjk.kt (không viết tay)
+├── test_quality_v2.py          # QA mô phỏng pipeline ngôn ngữ (45 khẳng định)
+├── qa_v140_cjk.py              # QA v1.4.0: logic chống "dính" tiếng Trung trên 126 chuỗi thực tế
+└── upgrade/apply_v160.py       # Script áp các vá v1.6.0 còn hoãn (đã áp xong, giữ lại để tham khảo)
 
-.github/workflows/build-apk.yml  # CI: QA Python → 164 test JVM → assembleDebug → Release v{versionName}
+.github/workflows/build-apk.yml # CI: QA Python → 179 test JVM → assembleDebug → Release v{versionName}
 ```
 
 ## 10. Giấy phép & ghi chú
