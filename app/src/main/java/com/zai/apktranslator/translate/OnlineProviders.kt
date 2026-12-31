@@ -5,7 +5,10 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonPrimitive
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -39,6 +42,11 @@ import java.util.concurrent.atomic.AtomicInteger
  * timeout, mất kết nối) được thử lại tối đa 2 lần (400ms -> 800ms) trước khi
  * coi là thất bại thật. Lỗi vĩnh viễn (401 sai key, 404 sai URL) KHÔNG thử
  * lại — không đốt thời gian cho thứ không thể thành công.
+ *
+ * v2.6.0 — DỊCH THEO LÔ ([OpenAiCompatibleProvider.translateBatch]): gói
+ * nhiều chuỗi vào MỘT mảng JSON gửi một request duy nhất rồi nhận lại mảng
+ * JSON cùng thứ tự — giảm 10-50 lần số request so với dịch từng chuỗi
+ * (đỡ đốt rate limit, chi phí API và thời gian chờ RTT).
  *
  * Unit test JVM dùng MockWebServer — KHÔNG cần internet trong CI
  * (app/src/test/.../OnlineProvidersTest.kt).
@@ -268,6 +276,91 @@ class OpenAiCompatibleProvider(
         return cleaned
     }
 
+    // ------------------------------------------------------------------
+    // v2.6.0 — DỊCH THEO LÔ (mảng JSON vào -> mảng JSON ra)
+    // ------------------------------------------------------------------
+
+    /**
+     * Dịch NHIỀU chuỗi với ít request hơn: chia lô tối đa [batchSize] chuỗi,
+     * mỗi lô gói thành MỘT mảng JSON gửi một request — giảm 10-50 lần số
+     * request so với dịch lẻ (đỡ đốt rate limit, chi phí và thời gian RTT).
+     *
+     * An toàn (giữ nguyên triết lý "không bao giờ chặn" của pipeline):
+     *  - Lỗi mạng/HTTP/parse của MỘT lô -> các chuỗi trong lô đó trả null,
+     *    KHÔNG ném exception, các lô khác vẫn chạy tiếp;
+     *  - Echo/rỗng -> null mềm (không đếm lỗi mạng);
+     *  - Retry + backoff tạm thời y hệt [translate] lẻ;
+     *  - Kết quả giữ đúng THỨ TỰ đầu vào: phản hồi lệch kích thước -> cả lô
+     *    trả null (tuyệt đối không ghép lệch thứ tự).
+     */
+    suspend fun translateBatch(
+        texts: List<String>,
+        batchSize: Int = DEFAULT_BATCH_SIZE
+    ): List<String?> {
+        if (texts.isEmpty()) return emptyList()
+        // Chưa cấu hình đủ 3 trường -> null mềm toàn bộ (y hệt translate lẻ)
+        if (endpoint.isBlank() || apiKey.isBlank() || model.isBlank()) {
+            return texts.map { null }
+        }
+        val effectiveBatch = batchSize.coerceIn(1, 64)
+        val out = arrayOfNulls<String>(texts.size)
+        var offset = 0
+        while (offset < texts.size) {
+            val chunk = texts.subList(offset, minOf(offset + effectiveBatch, texts.size))
+            val answers = withContext(Dispatchers.IO) {
+                withRetry(maxRetries, RETRY_INITIAL_DELAY_MS) { requestChunk(chunk) }
+            }
+            if (answers == null) {
+                consecutiveFailures.incrementAndGet()
+            } else if (answers.size == chunk.size) {
+                for ((i, source) in chunk.withIndex()) {
+                    val cleaned = cleanModelOutput(answers[i])
+                    out[offset + i] =
+                        if (cleaned.isBlank() || cleaned.trim() == source.trim()) null else cleaned
+                }
+                consecutiveFailures.set(0)
+            }
+            // answers.size lệch -> cả lô trả null mềm (không ghép lệch thứ tự)
+            offset += chunk.size
+        }
+        return out.toList()
+    }
+
+    /** Gửi MỘT lô: user = mảng JSON gốc, phản hồi bắt buộc là mảng JSON dịch. */
+    private fun requestChunk(chunk: List<String>): List<String> {
+        val body = onlineJson.encodeToString(
+            ChatCompletionRequest.serializer(),
+            ChatCompletionRequest(
+                model = model,
+                messages = listOf(
+                    ChatMessage(role = "system", content = batchSystemPrompt()),
+                    ChatMessage(role = "user", content = onlineJson.encodeToString(chunk))
+                )
+            )
+        )
+        val request = Request.Builder()
+            .url(chatCompletionsUrl())
+            .header("Authorization", "Bearer $apiKey")
+            .header("Content-Type", "application/json")
+            .post(body.toRequestBody("application/json".toMediaType()))
+            .build()
+        return client.newCall(request).execute().use { response ->
+            check(response.isSuccessful) { "HTTP ${response.code}" }
+            val raw = response.body?.string() ?: error("Thân phản hồi rỗng")
+            val parsed = onlineJson.decodeFromString<ChatCompletionResponse>(raw)
+            val content = parsed.choices.firstOrNull()?.message?.content
+                ?: error("Phản hồi thiếu choices")
+            parseBatchArray(content, chunk.size)
+        }
+    }
+
+    /** Prompt cho chế độ lô: cùng quy tắc placeholder/thẻ + quy tắc mảng. */
+    internal fun batchSystemPrompt(): String =
+        systemPrompt() +
+            " 5) The user message is a JSON array of texts. " +
+            "Reply with ONLY a JSON array of the SAME length - element i is " +
+            "the translation of element i, same order, no extra text."
+
     override fun close() {
         runCatching { client.connectionPool.evictAll() }
     }
@@ -298,6 +391,9 @@ class OpenAiCompatibleProvider(
     companion object {
         private const val MAX_CONSECUTIVE_FAILURES = 3
 
+        /** v2.6.0 — số chuỗi tối đa trong MỘT request batch. */
+        internal const val DEFAULT_BATCH_SIZE = 20
+
         /**
          * Làm sạch đầu ra LLM: bỏ ``` fence, bỏ cặp quote bọc ngoài (nhiều
          * model hay trả "bản dịch" kèm quote dù đã dặn không quote).
@@ -315,6 +411,27 @@ class OpenAiCompatibleProvider(
                 out = out.substring(1, out.length - 1).trim()
             }
             return out
+        }
+
+        /**
+         * v2.6.0 — TÁCH MẢNG JSON từ đầu ra LLM: bỏ fence ```, bỏ chữ thừa
+         * trước/sau (nhiều model hay chèn "Here is the translation:"), lấy từ
+         * '[' đầu tới ']' cuối. Sai kích thước/sai định dạng -> ném
+         * IllegalStateException (withRetry nuốt thành null cho cả lô — KHÔNG
+         * ghép lệch thứ tự, điều quan trọng nhất của chế độ lô).
+         */
+        internal fun parseBatchArray(raw: String, expectedSize: Int): List<String> {
+            val text = cleanModelOutput(raw)
+            val start = text.indexOf('[')
+            val end = text.lastIndexOf(']')
+            if (start < 0 || end <= start) error("Phản hồi batch không chứa mảng JSON")
+            val array = onlineJson.parseToJsonElement(text.substring(start, end + 1))
+            if (array !is JsonArray) error("Phản hồi batch không phải mảng JSON")
+            val items = array.map { el -> (el as? JsonPrimitive)?.content ?: "" }
+            check(items.size == expectedSize) {
+                "Mảng phản hồi ${items.size} phần tử != $expectedSize — không ghép lệch thứ tự"
+            }
+            return items
         }
     }
 }
