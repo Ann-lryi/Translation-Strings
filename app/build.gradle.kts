@@ -12,13 +12,18 @@ plugins {
 android {
     namespace = "com.zai.apktranslator"
     // v2.4.0 — compileSdk 35 (Android 15, SDK mới nhất AGP 8.6 hỗ trợ với Gradle 8.7)
-    // Giữ targetSdk 34: Android 15+ ép edge-to-edge, cần kiểm tra UI kỹ trước khi nâng
     compileSdk = 35
 
     defaultConfig {
         applicationId = "com.zai.apktranslator"
         minSdk = 24
-        targetSdk = 34
+        // v3.0.0 — targetSdk 35 (Android 15): hệ thống ÉP edge-to-edge cho
+        // mọi app nhắm API 35+ — status/navigation bar trong suốt, nội dung
+        // vẽ tràn ra sau. Đã xử lý chuẩn: App.kt wire ui/EdgeToEdge.kt cho
+        // MỌI màn hình tại một chỗ (padding insets thanh hệ thống + bàn phím
+        // IME trên android.R.id.content, máy cũ không đổi); adjustResize chết
+        // khi edge-to-edge nên thay bằng IME insets.
+        targetSdk = 35
         // v2.6.0 — bump version: push main là release workflow tự tạo Release v2.6.0
         versionCode = 20
         versionName = "2.6.0"
