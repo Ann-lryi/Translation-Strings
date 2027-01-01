@@ -10,25 +10,32 @@
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:orientation="vertical"
-        android:padding="16dp">
+        android:padding="20dp">
 
-        <!-- ===== Header ===== -->
+        <!-- ===== Hero v3.1.0: logo gradient chip + tiêu đề lớn ===== -->
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:gravity="center_vertical"
             android:orientation="horizontal">
 
-            <ImageView
-                android:layout_width="52dp"
-                android:layout_height="52dp"
-                android:contentDescription="@string/app_name"
-                app:srcCompat="@drawable/ic_launcher" />
+            <FrameLayout
+                android:layout_width="56dp"
+                android:layout_height="56dp"
+                android:background="@drawable/bg_logo_chip">
+
+                <ImageView
+                    android:layout_width="38dp"
+                    android:layout_height="38dp"
+                    android:layout_gravity="center"
+                    android:contentDescription="@string/app_name"
+                    app:srcCompat="@drawable/ic_launcher" />
+            </FrameLayout>
 
             <LinearLayout
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
-                android:layout_marginStart="12dp"
+                android:layout_marginStart="14dp"
                 android:layout_weight="1"
                 android:orientation="vertical">
 
@@ -37,35 +44,96 @@
                     android:layout_height="wrap_content"
                     android:text="@string/app_name"
                     android:textColor="?attr/colorOnSurface"
-                    android:textSize="21sp"
+                    android:textSize="24sp"
                     android:textStyle="bold" />
 
                 <TextView
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="2dp"
+                    android:layout_marginTop="3dp"
+                    android:lineSpacingExtra="1dp"
                     android:text="@string/subtitle"
                     android:textColor="?attr/colorOnSurfaceVariant"
                     android:textSize="12sp" />
             </LinearLayout>
         </LinearLayout>
 
+        <!-- ===== v3.1.0 — TRUST STATES: chuỗi dịch 6 lớp dạng chip, mỗi lớp
+             một màu riêng; cuộn ngang nếu màn hẹp. Người dùng nhìn thấy NGAY
+             app sẽ xử lý câu dịch qua những nguồn nào, theo thứ tự ưu tiên. ===== -->
+        <HorizontalScrollView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="14dp"
+            android:scrollbars="none">
+
+            <LinearLayout
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:orientation="vertical">
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:letterSpacing="0.08"
+                    android:text="@string/chain_title"
+                    android:textColor="?attr/colorOnSurfaceVariant"
+                    android:textSize="10sp"
+                    android:textStyle="bold" />
+
+                <LinearLayout
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="6dp"
+                    android:orientation="horizontal">
+
+                    <LinearLayout style="@style/ChainChip">
+                        <View style="@style/ChainChipDot" android:backgroundTint="@color/chip_dot_memory" />
+                        <TextView style="@style/ChainChipText" android:text="@string/chain_memory" />
+                    </LinearLayout>
+
+                    <LinearLayout style="@style/ChainChip">
+                        <View style="@style/ChainChipDot" android:backgroundTint="@color/chip_dot_fuzzy" />
+                        <TextView style="@style/ChainChipText" android:text="@string/chain_fuzzy" />
+                    </LinearLayout>
+
+                    <LinearLayout style="@style/ChainChip">
+                        <View style="@style/ChainChipDot" android:backgroundTint="@color/chip_dot_mlkit" />
+                        <TextView style="@style/ChainChipText" android:text="@string/chain_mlkit" />
+                    </LinearLayout>
+
+                    <LinearLayout style="@style/ChainChip">
+                        <View style="@style/ChainChipDot" android:backgroundTint="@color/chip_dot_ondevice" />
+                        <TextView style="@style/ChainChipText" android:text="@string/chain_ondevice" />
+                    </LinearLayout>
+
+                    <LinearLayout style="@style/ChainChip">
+                        <View style="@style/ChainChipDot" android:backgroundTint="@color/chip_dot_lingva" />
+                        <TextView style="@style/ChainChipText" android:text="@string/chain_lingva" />
+                    </LinearLayout>
+
+                    <LinearLayout style="@style/ChainChip">
+                        <View style="@style/ChainChipDot" android:backgroundTint="@color/chip_dot_cloud" />
+                        <TextView style="@style/ChainChipText" android:text="@string/chain_cloud" />
+                    </LinearLayout>
+                </LinearLayout>
+            </LinearLayout>
+        </HorizontalScrollView>
+
         <!-- ===== Buoc 1: Nguon ===== -->
         <com.google.android.material.card.MaterialCardView
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="16dp"
-            app:cardBackgroundColor="?attr/colorSurface"
-            app:cardCornerRadius="20dp"
-            app:cardElevation="0dp"
-            app:strokeColor="@color/outline"
-            app:strokeWidth="1dp">
+            app:cardBackgroundColor="@color/surface_container"
+            app:cardCornerRadius="24dp"
+            app:cardElevation="0dp">
 
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:orientation="vertical"
-                android:padding="16dp">
+                android:padding="18dp">
 
                 <TextView
                     android:layout_width="wrap_content"
@@ -92,7 +160,7 @@
                     android:layout_marginTop="12dp"
                     android:text="@string/pick_folder_btn"
                     app:cornerRadius="14dp"
-                    app:icon="@android:drawable/ic_menu_upload" />
+                    app:icon="@drawable/ic_upload" />
 
                 <TextView
                     android:id="@+id/txtSummary"
@@ -108,6 +176,7 @@
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="4dp"
+                    android:layoutAnimation="@anim/layout_item_slide"
                     android:nestedScrollingEnabled="false"
                     android:overScrollMode="never" />
             </LinearLayout>
@@ -124,7 +193,7 @@
             android:text="@string/apk_pick_title"
             android:textSize="16sp"
             app:cornerRadius="28dp"
-            app:icon="@android:drawable/ic_menu_manage" />
+            app:icon="@drawable/ic_apk" />
 
         <!-- v2.1.0: nut xem log loi -->
         <com.google.android.material.button.MaterialButton
@@ -134,7 +203,8 @@
             android:layout_height="44dp"
             android:layout_marginTop="6dp"
             android:text="@string/log_btn_view"
-            app:cornerRadius="14dp" />
+            app:cornerRadius="14dp"
+            app:icon="@drawable/ic_history" />
 
         <!-- v2.4.0: cai dat backend dich (Lingva + AI OpenAI-compatible) -->
         <com.google.android.material.button.MaterialButton
@@ -145,24 +215,22 @@
             android:layout_marginTop="6dp"
             android:text="@string/settings_open"
             app:cornerRadius="14dp"
-            app:icon="@android:drawable/ic_menu_preferences" />
+            app:icon="@drawable/ic_tune" />
 
         <!-- ===== Buoc 2: Tuy chon ===== -->
         <com.google.android.material.card.MaterialCardView
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="12dp"
-            app:cardBackgroundColor="?attr/colorSurface"
-            app:cardCornerRadius="20dp"
-            app:cardElevation="0dp"
-            app:strokeColor="@color/outline"
-            app:strokeWidth="1dp">
+            app:cardBackgroundColor="@color/surface_container"
+            app:cardCornerRadius="24dp"
+            app:cardElevation="0dp">
 
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:orientation="vertical"
-                android:padding="16dp">
+                android:padding="18dp">
 
                 <TextView
                     android:layout_width="wrap_content"
@@ -215,17 +283,21 @@
             </LinearLayout>
         </com.google.android.material.card.MaterialCardView>
 
-        <!-- ===== CTA ===== -->
+        <!-- ===== CTA v3.1.0: gradient thương hiệu, bị khóa thì hạ nền tông ===== -->
         <com.google.android.material.button.MaterialButton
             android:id="@+id/btnStart"
             android:layout_width="match_parent"
             android:layout_height="56dp"
             android:layout_marginTop="16dp"
+            android:background="@drawable/bg_cta_gradient"
+            android:backgroundTint="@null"
             android:enabled="false"
             android:letterSpacing="0.02"
             android:text="@string/start_translate"
+            android:textColor="@color/btn_cta_text"
             android:textSize="16sp"
-            app:cornerRadius="28dp" />
+            app:cornerRadius="28dp"
+            app:rippleColor="#33FFFFFF" />
 
         <com.google.android.material.button.MaterialButton
             android:id="@+id/btnClear"
