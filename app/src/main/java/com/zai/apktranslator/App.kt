@@ -6,6 +6,7 @@ import android.os.Bundle
 import android.view.ViewGroup
 import com.google.android.material.color.DynamicColors
 import com.zai.apktranslator.ui.applyEdgeToEdgeInsets
+import dagger.hilt.android.HiltAndroidApp
 
 /**
  * v2.6.0 — APPLICATION CLASS của app (đăng ký trong AndroidManifest).
@@ -26,7 +27,13 @@ import com.zai.apktranslator.ui.applyEdgeToEdgeInsets
  * còn insets thật được dispatch lúc view gắn vào cửa sổ (sau onCreate) nên
  * listener luôn kịp nhận. Trên Android < 15 window không bị ép edge-to-edge,
  * framework tự fit — insets về 0 → padding về đúng gốc, không đổi gì.
+ *
+ * Nhiệm vụ 3 (v3.0.0): @HiltAndroidApp — gốc đồ thị phụ thuộc Hilt
+ * (SingletonComponent): di/AppModule.kt cung cấp singleton dùng chung
+ * (OkHttp client / SettingsStore / bộ nhớ dịch / UpdateChecker); Activity
+ * đánh dấu @AndroidEntryPoint bơm phụ thuộc qua @Inject.
  */
+@HiltAndroidApp
 class App : Application() {
 
     override fun onCreate() {

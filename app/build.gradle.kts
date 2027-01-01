@@ -7,6 +7,8 @@ plugins {
     alias(libs.plugins.ksp)
     // v2.4.0 — kotlinx.serialization: JSON chuẩn hiện đại (học từ playtranslate)
     alias(libs.plugins.kotlin.serialization)
+    // v3.0.0 — Hilt DI: plugin gom đồ thị phụ thuộc compile-time (cùng KSP)
+    alias(libs.plugins.hilt)
 }
 
 android {
@@ -111,6 +113,12 @@ dependencies {
     // dùng tools:overrideLibrary; code chạy thật được guard API 31+ và nguồn
     // dịch tự ẩn trên máy cũ (không chết gì cả).
     implementation(libs.tasks.genai)
+
+    // v3.0.0 — HILT DI: runtime + bộ xử lý KSP sinh Hilt components lúc
+    // compile (App.kt @HiltAndroidApp, SettingsActivity @AndroidEntryPoint,
+    // di/AppModule.kt cung cấp singleton dùng chung).
+    implementation(libs.hilt.android)
+    ksp(libs.hilt.compiler)
 
     // v2.4.0 — DATASTORE PREFERENCES: lưu cài đặt backend chuẩn hiện đại
     // (thay SharedPreferences kiểu cũ — Flow-first, an toàn coroutine)

@@ -17,6 +17,8 @@ import com.zai.apktranslator.store.SettingsStore
 import com.zai.apktranslator.store.TranslationMemory
 import com.zai.apktranslator.update.UpdateChecker
 import com.zai.apktranslator.update.UpdateResult
+import dagger.hilt.android.AndroidEntryPoint
+import javax.inject.Inject
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -45,7 +47,21 @@ import java.io.File
  * v3.0.0 — thêm AI TRÊN THIẾT BẠI (Google AI Edge): bật/tắt nguồn Gemma 3
  * + SAF chọn file mô hình .task tự sao chép vào bộ nhớ riêng của app.
  */
+// v3.0.0 — Hilt: bơm phụ thuộc singleton dùng chung (di/AppModule.kt) thay
+// vì tự tạo mới trong onCreate như trước (SettingsStore/UpdateChecker/mở
+// Room từng lần)
+@AndroidEntryPoint
 class SettingsActivity : AppCompatActivity() {
+
+    // v3.0.0 — Hilt DI: các phụ thuộc dùng chung được bơm sẵn trước onCreate
+    @Inject
+    lateinit var settings: SettingsStore
+
+    @Inject
+    lateinit var updateChecker: UpdateChecker
+
+    @Inject
+    lateinit var tmMemory: TranslationMemory
 
     /** Nhập TMX/CSV — SAF file picker (không cần quyền storage). */
     private val pickTmFile = registerForActivityResult(
@@ -71,7 +87,6 @@ class SettingsActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_settings)
-        val settings = SettingsStore(this)
 
         val swOnline = findViewById<MaterialSwitch>(R.id.swOnline)
         val editLingvaHost = findViewById<EditText>(R.id.editLingvaHost)
@@ -125,7 +140,7 @@ class SettingsActivity : AppCompatActivity() {
         btnCheckUpdates.setOnClickListener {
             btnCheckUpdates.isEnabled = false
             lifecycleScope.launch {
-                val result = UpdateChecker().check(currentVersionName())
+                val result = updateChecker.check(currentVersionName())
                 btnCheckUpdates.isEnabled = true
                 when (result) {
                     is UpdateResult.NewVersion -> showUpdateDialog(result)
@@ -145,7 +160,7 @@ class SettingsActivity : AppCompatActivity() {
 
         // v2.6.0 — XUẤT/NHẬP BỘ NHỚ DỊCH (TMX/CSV): tái sử dụng bản dịch chuẩn
         // cho APK khác / sao lưu / sửa hàng loạt bằng bảng tính rồi nhập lại.
-        val tmMemory = TranslationMemory.open(applicationContext)
+        // v3.0.0 — tmMemory là singleton bơm bằng Hilt (không mở lại Room).
         val editPairSource = findViewById<EditText>(R.id.editPairSource)
         val editPairTarget = findViewById<EditText>(R.id.editPairTarget)
         if (editPairSource.text.isNullOrBlank()) editPairSource.setText("en")
@@ -291,7 +306,6 @@ class SettingsActivity : AppCompatActivity() {
      * hash chuẩn — bản trùng bị đè bằng bản nhập).
      */
     private fun importFromUri(uri: Uri) {
-        val memory = TranslationMemory.open(applicationContext)
         val editPairSource = findViewById<EditText>(R.id.editPairSource)
         val editPairTarget = findViewById<EditText>(R.id.editPairTarget)
         val source = editPairSource.text.toString().trim().ifBlank { "en" }
@@ -312,7 +326,7 @@ class SettingsActivity : AppCompatActivity() {
                     for ((original, translation) in pairs) {
                         if (original.isBlank() || translation.isBlank()) continue
                         if (original == "null" || translation == "null") continue
-                        memory.remember(source, target, original, translation)
+                        tmMemory.remember(source, target, original, translation)
                         imported++
                     }
                     imported
