@@ -28,11 +28,13 @@ import com.zai.apktranslator.store.SettingsStore
 import com.zai.apktranslator.store.TranslationMemory
 import com.zai.apktranslator.translate.Cjk
 import com.zai.apktranslator.translate.FuzzyMemoryTranslator
+import com.zai.apktranslator.translate.LlmEngine
 import com.zai.apktranslator.translate.MemoryBackedTranslator
 import com.zai.apktranslator.translate.MlKitTranslator
 import com.zai.apktranslator.translate.OpenAiCompatibleProvider
 import com.zai.apktranslator.translate.ProviderChain
 import com.zai.apktranslator.translate.TranslationEngine
+import com.zai.apktranslator.translate.onDeviceEngineFactory
 import com.zai.apktranslator.translate.onlineHttpClient
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
@@ -130,15 +132,24 @@ class ApkTranslateWorker(
         }
     }
 
-    /** Bộ dịch zh tạo LƯỜI — chỉ tải mô hình khi thực sự gặp chữ Han. */
+    /**
+     * Bộ dịch zh tạo LƯỜI — chỉ tải mô hình khi thực sự gặp chữ Han.
+     * v3.0.0 (phần C 2/2): chuỗi nhà cung cấp tạo MỘT LẦN dùng lại cho mọi
+     * câu — trước đây tạo mới mỗi câu (provider đều vô trạng thái nên vô
+     * hại), nay chuỗi có thể chứa OnDeviceAiProvider GIỮ refcount engine
+     * trong bể chia sẻ: tạo mới mỗi câu sẽ chiếm tham chiếu rồi không nhả,
+     * engine ~600 MB không bao giờ được giải phóng.
+     */
     private class LazyZhTranslator(
         private val target: String,
         private val memory: TranslationMemory,
         private val online: OnlineSettings,
-        private val http: OkHttpClient
+        private val http: OkHttpClient,
+        private val onDevice: ((String) -> LlmEngine)?
     ) :
         com.zai.apktranslator.translate.TextTranslator {
         private var inner: MlKitTranslator? = null
+        private var chain: ProviderChain? = null
 
         override val sourceLang: String get() = "zh"
 
@@ -148,11 +159,19 @@ class ApkTranslateWorker(
                     it.ensureModels()
                 }
             }
-            return ProviderChain.standardOnline(memory, "zh", target, inner!!, online, http).translate(text)
+            val c = chain ?: ProviderChain.standardOnline(
+                memory, "zh", target, inner!!, online, http, onDevice
+            ).also { chain = it }
+            return c.translate(text)
         }
 
         override fun close() {
+            // Đóng chuỗi TRƯỚC bộ dịch lõi: OnDeviceAiProvider nhả engine về
+            // bể tại đây; mọi close() đều idempotent nên đóng 2 lần vô hại
+            chain?.close()
+            chain = null
             inner?.close()
+            inner = null
         }
     }
 
@@ -211,6 +230,10 @@ class ApkTranslateWorker(
         // playtranslate — nguồn online chỉ có khi người dùng bật/cấu hình)
         val online = SettingsStore(context).snapshot()
         val http = onlineHttpClient()
+        // v3.0.0: factory engine AI TRÊN THIẾT BẠI dùng CHUNG cho cả lượt dịch
+        // (bể chia sẻ MỘT model đã nạp giữa mọi worker) — null trên máy <
+        // Android 12 thì nguồn tự ẩn khỏi mọi chuỗi (hành vi cũ giữ nguyên)
+        val onDevice = onDeviceEngineFactory(context)
 
         // v2.6.0 — CHUỖI BATCH cho pre-pass: chỉ bộ nhớ + khớp mờ + AI mảng
         // JSON (ML Kit/Lingva không có API batch). null = AI chưa cấu hình ->
@@ -334,9 +357,12 @@ class ApkTranslateWorker(
             repeat(WORKERS) {
                 launch(Dispatchers.IO) {
                     val translator = MlKitTranslator(effectiveSource, target)
-                    val lazyZh = LazyZhTranslator(target, memory, online, http)
+                    val lazyZh = LazyZhTranslator(target, memory, online, http, onDevice)
+                    val chain = ProviderChain.standardOnline(
+                        memory, effectiveSource, target, translator, online, http, onDevice
+                    )
                     val engine = TranslationEngine(
-                        ProviderChain.standardOnline(memory, effectiveSource, target, translator, online, http),
+                        chain,
                         maskPolicy = com.zai.apktranslator.translate.MaskPolicy(
                             listOf(
                                 com.zai.apktranslator.translate.MaskStyle.BRACE,
@@ -363,6 +389,9 @@ class ApkTranslateWorker(
                             updateProgressNotification()
                         }
                     } finally {
+                        // Đóng chuỗi NHẢ engine on-device về bể (worker sau có
+                        // thể tái dùng/lượt sweep nạp lại khi cần)
+                        chain.close()
                         translator.close()
                         lazyZh.close()
                     }
@@ -383,10 +412,10 @@ class ApkTranslateWorker(
                 repeat(WORKERS) {
                     launch(Dispatchers.IO) {
                         val translator = MlKitTranslator(effectiveSource, target)
-                        val engine = TranslationEngine(
-                            ProviderChain.standardOnline(memory, effectiveSource, target, translator, online, http),
-                            targetLang = target
+                        val chain = ProviderChain.standardOnline(
+                            memory, effectiveSource, target, translator, online, http, onDevice
                         )
+                        val engine = TranslationEngine(chain, targetLang = target)
                         try {
                             for (u in chan2) {
                                 val res = runCatching { engine.translateUnit(u) }
@@ -397,6 +426,7 @@ class ApkTranslateWorker(
                                 }
                             }
                         } finally {
+                            chain.close()
                             translator.close()
                         }
                     }

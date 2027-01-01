@@ -16,6 +16,7 @@ import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -97,7 +98,7 @@ class OnDeviceAiProviderTest {
     fun `prompt giữ quy tắc placeholder và đầu ra được làm sạch`() = runBlocking {
         val engine = FakeEngine()
         engine.answers.add("```\nXin chào thế giới\n```")
-        engine.answers.add("\"  Xin chào  \"")
+        engine.answers.add("\"  Xin chào  " + "\"")
         val provider = OnDeviceAiProvider(tempModel().absolutePath, "en", "vi") { engine }
 
         // Lần 1: đầu ra bọc fence ``` — bị bỏ
@@ -171,6 +172,63 @@ class OnDeviceAiProviderTest {
 
             // Nhả khi không giữ gì — no-op an toàn, không ném
             OnDeviceAiEnginePool.release("/khong-acquire/model.task")
+        } finally {
+            OnDeviceAiEnginePool.createEngine =
+                { ctx, path -> com.zai.apktranslator.translate.MediaPipeLlmEngine(requireNotNull(ctx), path) }
+        }
+        Unit
+    }
+
+    // ------------------------------------------------------------------
+    // v3.0.0 phần C 2/2 — HỢP ĐỒNG WIRING (điều call site thật dựa vào):
+    // translate chiếm engine từ bể, chain.close() nhả lại, lượt dịch sau
+    // (sweep) nạp lại bình thường — không rò refcount, không dùng engine chết
+    // ------------------------------------------------------------------
+
+    @Test
+    fun `chain đóng thì nhả engine về bể — lượt dịch sau nạp lại bình thường`() = runBlocking {
+        val engine1 = FakeEngine()
+        engine1.answers.add("Hủy từ Gemma")
+        var created = 0
+        OnDeviceAiEnginePool.createEngine = { _, _ -> created++; engine1 }
+        try {
+            val settings = OnlineSettings(
+                onlineEnabled = false,
+                lingvaHost = "",
+                aiEndpoint = "", aiApiKey = "", aiModel = "",
+                onDeviceEnabled = true,
+                onDeviceModelPath = tempModel().absolutePath
+            )
+            val memory = TranslationMemory(VolatileMemoryStore())
+            // ĐÚNG hình dạng factory mà call site thật truyền vào —
+            // onDeviceEngineFactory(context) bọc OnDeviceAiEnginePool.acquire
+            val factory: (String) -> LlmEngine = { path -> OnDeviceAiEnginePool.acquire(null, path) }
+
+            // Lượt chính (mô phỏng 6 worker): chain chiếm engine, đóng thì nhả
+            val chain1 = ProviderChain.standardOnline(
+                memory, "en", "vi", DeadMlKit(), settings, OkHttpClient(), factory
+            )
+            assertEquals("Hủy từ Gemma", chain1.translate("Cancel"))
+            assertEquals("Engine nạp đúng MỘT lần cho chuỗi", 1, created)
+            assertFalse("Chain chưa đóng — engine phải còn giữ", engine1.closed)
+            chain1.close()
+            assertTrue("Chain đóng — refcount về 0, engine phải được giải phóng", engine1.closed)
+
+            // Lượt 2 (mô phỏng sweep sau lượt chính): nạp LẠI engine mới,
+            // KHÔNG tái dùng engine đã đóng — dịch vẫn ra kết quả đúng.
+            // Văn bản nguồn KHÁC để không bị bộ nhớ (đã ghi kết quả lượt 1)
+            // phục vụ trước khi tới engine
+            val engine2 = FakeEngine()
+            engine2.answers.add("Thử lại từ Gemma lần 2")
+            OnDeviceAiEnginePool.createEngine = { _, _ -> created++; engine2 }
+            val chain2 = ProviderChain.standardOnline(
+                memory, "en", "vi", DeadMlKit(), settings, OkHttpClient(), factory
+            )
+            assertEquals("Thử lại từ Gemma lần 2", chain2.translate("Retry"))
+            assertEquals("Engine phải được nạp lại từ đầu", 2, created)
+            chain2.close()
+            assertTrue(engine2.closed)
+            assertEquals(2, created)
         } finally {
             OnDeviceAiEnginePool.createEngine =
                 { ctx, path -> com.zai.apktranslator.translate.MediaPipeLlmEngine(requireNotNull(ctx), path) }
