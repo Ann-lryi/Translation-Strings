@@ -99,6 +99,14 @@ dependencies {
     implementation(libs.okhttp)
     implementation(libs.kotlinx.serialization.json)
 
+    // v3.0.0 — AI TRÊN THIẾT BẠI: Google AI Edge LLM Inference (MediaPipe
+    // tasks-genai) — chạy LLM thật (Gemma 3 1B .task, ~530 MB) nguyên trong
+    // máy: chất lượng cao hơn ML Kit, KHÔNG cần mạng, KHÔNG gửi dữ liệu đi.
+    // AAR khai báo minSdk 28 (JNI native API 28) — app minSdk 24 nên manifest
+    // dùng tools:overrideLibrary; code chạy thật được guard API 31+ và nguồn
+    // dịch tự ẩn trên máy cũ (không chết gì cả).
+    implementation(libs.tasks.genai)
+
     // v2.4.0 — DATASTORE PREFERENCES: lưu cài đặt backend chuẩn hiện đại
     // (thay SharedPreferences kiểu cũ — Flow-first, an toàn coroutine)
     implementation(libs.androidx.datastore.preferences)

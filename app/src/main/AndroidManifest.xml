@@ -12,6 +12,15 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
 
+    <!--
+        v3.0.0 — AI trên thiết bị (Google AI Edge / MediaPipe tasks-genai):
+        AAR khai báo minSdk 28 (thư viện JNI native cần API 28) còn app giữ
+        minSdk 24 cho máy cũ. Cho phép ghép thư viện, còn khâu CHẠY THẬT được
+        guard trong code (onDeviceEngineFactory: chỉ API 31+ mới tạo engine —
+        máy Android 8.x-11 không bao giờ đụng vào native của MediaPipe).
+    -->
+    <uses-sdk tools:overrideLibrary="com.google.mediapipe.tasks.genai" />
+
     <application
         android:name=".App"
         android:allowBackup="true"
