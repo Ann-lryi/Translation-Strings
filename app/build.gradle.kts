@@ -26,9 +26,9 @@ android {
         // IME trên android.R.id.content, máy cũ không đổi); adjustResize chết
         // khi edge-to-edge nên thay bằng IME insets.
         targetSdk = 35
-        // v2.6.0 — bump version: push main là release workflow tự tạo Release v2.6.0
-        versionCode = 20
-        versionName = "2.6.0"
+        // v3.0.0 — bump version: push main là release workflow tự tạo Release v3.0.0
+        versionCode = 21
+        versionName = "3.0.0"
     }
 
     buildTypes {
