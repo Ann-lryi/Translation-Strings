@@ -21,5 +21,62 @@
         <item name="android:statusBarColor">@android:color/transparent</item>
         <item name="android:windowLightStatusBar">true</item>
         <item name="android:navigationBarColor">@color/background</item>
+
+        <!-- v3.1.0 — chuyển màn có hiệu ứng trượt/mờ nhẹ (motion M3 Expressive) -->
+        <item name="android:windowAnimationStyle">@style/WindowAnim</item>
+    </style>
+
+    <!-- v3.1.0 — hiệu ứng chuyển màn cho TOÀN app: đặt 1 lần ở theme, mọi
+         Activity mở/quay về đều có motion thống nhất, không cần sửa code -->
+    <style name="WindowAnim" parent="android:Animation">
+        <item name="android:activityOpenEnterAnimation">@anim/activity_open_enter</item>
+        <item name="android:activityOpenExitAnimation">@anim/activity_open_exit</item>
+        <item name="android:activityCloseEnterAnimation">@anim/activity_close_enter</item>
+        <item name="android:activityCloseExitAnimation">@anim/activity_close_exit</item>
+    </style>
+
+    <!-- v3.1.0 — chip của hàng "chuỗi dịch 6 lớp": pill viền mảnh, chấm màu
+         theo nguồn, text nhỏ đọc nhanh. Dùng chung cho mọi màn. -->
+    <style name="ChainChip">
+        <item name="android:layout_width">wrap_content</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:layout_marginEnd">8dp</item>
+        <item name="android:background">@drawable/bg_chip</item>
+        <item name="android:gravity">center_vertical</item>
+        <item name="android:orientation">horizontal</item>
+        <item name="android:paddingStart">10dp</item>
+        <item name="android:paddingTop">6dp</item>
+        <item name="android:paddingEnd">10dp</item>
+        <item name="android:paddingBottom">6dp</item>
+    </style>
+
+    <style name="ChainChipDot">
+        <item name="android:layout_width">7dp</item>
+        <item name="android:layout_height">7dp</item>
+        <item name="android:background">@drawable/bg_dot</item>
+    </style>
+
+    <style name="ChainChipText">
+        <item name="android:layout_width">wrap_content</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:layout_marginStart">6dp</item>
+        <item name="android:textColor">?attr/colorOnSurfaceVariant</item>
+        <item name="android:textSize">11sp</item>
+        <item name="android:textStyle">bold</item>
+    </style>
+
+    <!-- v3.1.0 — badge thống kê (HOÀN TẤT / LỖI / GIỮ) dạng pill có màu:
+         trust state cho kết quả dịch — nhìn biết ngay tình trạng -->
+    <style name="StatBadge">
+        <item name="android:layout_width">wrap_content</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:gravity">center</item>
+        <item name="android:minWidth">48dp</item>
+        <item name="android:paddingStart">10dp</item>
+        <item name="android:paddingTop">4dp</item>
+        <item name="android:paddingEnd">10dp</item>
+        <item name="android:paddingBottom">4dp</item>
+        <item name="android:textSize">11sp</item>
+        <item name="android:textStyle">bold</item>
     </style>
 </resources>

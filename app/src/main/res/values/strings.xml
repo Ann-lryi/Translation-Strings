@@ -216,4 +216,18 @@
     <string name="settings_on_device_copying">Đang sao chép mô hình vào bộ nhớ riêng của app…</string>
     <string name="settings_on_device_copy_done">Mô hình đã sẵn sàng — bật nguồn phía trên để dùng.</string>
     <string name="settings_on_device_copy_failed">Sao chép mô hình thất bại — thử lại.</string>
+
+    <!-- ===== v3.1.0 — chuỗi cho giao diện mới (hero + trust states) ===== -->
+    <string name="chain_title">CHUỖI DỊCH 6 LỚP</string>
+    <string name="chain_memory">Nhớ dịch</string>
+    <string name="chain_fuzzy">So khớp mờ</string>
+    <string name="chain_mlkit">ML Kit</string>
+    <string name="chain_ondevice">AI trên máy</string>
+    <string name="chain_lingva">Lingva</string>
+    <string name="chain_cloud">AI cloud</string>
+    <string name="log_badge_done">ĐÃ DỊCH</string>
+    <string name="log_badge_kept">GIỮ NGUYÊN</string>
+    <string name="stat_done_badge">HOÀN TẤT</string>
+    <string name="stat_fail_badge">LỖI</string>
+    <string name="stat_kept_badge">GIỮ</string>
 </resources>
