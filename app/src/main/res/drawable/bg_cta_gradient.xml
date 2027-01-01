@@ -1,11 +1,22 @@
 <?xml version="1.0" encoding="utf-8"?>
-<shape xmlns:android="http://schemas.android.com/apk/res/android"
-    android:shape="rectangle">
+<selector xmlns:android="http://schemas.android.com/apk/res/android">
     <!-- v3.1.0 — CTA chính gradient thương hiệu (tím -> xanh như icon launcher):
-         một nút nổi bật duy nhất, đúng nguyên tắc hierarchy của M3 Expressive -->
-    <gradient
-        android:angle="45"
-        android:startColor="@color/gradient_start"
-        android:endColor="@color/gradient_end" />
-    <corners android:radius="28dp" />
-</shape>
+         một nút nổi bật duy nhất, đúng nguyên tắc hierarchy của M3 Expressive.
+         Bị khóa (chưa chọn nguồn) thì hạ xuống nền tông trung tính thay vì
+         gradient — nút luôn nói đúng trạng thái của nó. -->
+    <item android:state_enabled="false">
+        <shape android:shape="rectangle">
+            <solid android:color="@color/surface_container_high" />
+            <corners android:radius="28dp" />
+        </shape>
+    </item>
+    <item>
+        <shape android:shape="rectangle">
+            <gradient
+                android:angle="45"
+                android:startColor="@color/gradient_start"
+                android:endColor="@color/gradient_end" />
+            <corners android:radius="28dp" />
+        </shape>
+    </item>
+</selector>

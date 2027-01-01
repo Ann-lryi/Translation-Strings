@@ -54,6 +54,11 @@ class LogAdapter : ListAdapter<LogEntry, LogAdapter.VH>(DIFF) {
             )
         )
         holder.txtLogDst.text = e.dst
+        // v3.1.0 — badge pill trust state: "GIỮ NGUYÊN" (hổ phách) khi chuỗi
+        // được giữ nguyên bản gốc, "ĐÃ DỊCH" (xanh lá) khi máy đã dịch
+        holder.txtLogDot.setText(
+            if (e.kept) R.string.log_badge_kept else R.string.log_badge_done
+        )
         holder.txtLogDot.setTextColor(
             holder.itemView.context.getColor(
                 if (e.kept) R.color.warning else R.color.success

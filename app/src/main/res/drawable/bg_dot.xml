@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<shape xmlns:android="http://schemas.android.com/apk/res/android"
+    android:shape="oval">
+    <!-- v3.1.0 — chấm màu cho chip (tint từng chỗ dùng qua backgroundTint) -->
+    <solid android:color="#FFFFFFFF" />
+    <size
+        android:width="7dp"
+        android:height="7dp" />
+</shape>

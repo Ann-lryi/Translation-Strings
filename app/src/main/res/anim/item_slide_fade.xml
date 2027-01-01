@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<set xmlns:android="http://schemas.android.com/apk/res/android"
+    android:duration="260"
+    android:interpolator="@android:interpolator/decelerate_quad">
+    <!-- v3.1.0 — item animation: mục trượt lên + mờ dần hiện ra, cảm giác
+         "spring nhẹ" theo tinh thần M3 Expressive (physics motion) -->
+    <translate
+        android:fromYDelta="24dp"
+        android:toYDelta="0" />
+    <alpha
+        android:fromAlpha="0"
+        android:toAlpha="1" />
+</set>
