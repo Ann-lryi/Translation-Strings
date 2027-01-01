@@ -98,7 +98,7 @@ class OnDeviceAiProviderTest {
     fun `prompt giữ quy tắc placeholder và đầu ra được làm sạch`() = runBlocking {
         val engine = FakeEngine()
         engine.answers.add("```\nXin chào thế giới\n```")
-        engine.answers.add("\"  Xin chào  " + "\"")
+        engine.answers.add("\"  Xin chào  \"")
         val provider = OnDeviceAiProvider(tempModel().absolutePath, "en", "vi") { engine }
 
         // Lần 1: đầu ra bọc fence ``` — bị bỏ

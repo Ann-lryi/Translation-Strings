@@ -36,6 +36,7 @@ import com.zai.apktranslator.store.SettingsStore
 import com.zai.apktranslator.store.TranslationMemory
 import com.zai.apktranslator.translate.ProviderChain
 import com.zai.apktranslator.translate.TranslateStats
+import com.zai.apktranslator.translate.onDeviceEngineFactory
 import com.zai.apktranslator.translate.onlineHttpClient
 import com.zai.apktranslator.translate.Cjk
 import com.zai.apktranslator.translate.LanguageCatalog
@@ -532,6 +533,10 @@ class ApkModeActivity : AppCompatActivity() {
         // hưởng lượt đang chạy). OkHttpClient dùng chung connection pool.
         val online = SettingsStore(this).snapshot()
         val http = onlineHttpClient()
+        // v3.0.0: factory engine AI TRÊN THIẾT BẠI (Gemma 3) dùng CHUNG cho cả
+        // lượt — null trên máy < Android 12 thì nguồn tự ẩn khỏi chuỗi (giữ
+        // nguyên hành vi cũ; bể chia sẻ MỘT engine cho mọi worker + đường zh)
+        val onDevice = onDeviceEngineFactory(this)
 
         totalUnits = p.translatableCount
         progressBar.isIndeterminate = false
@@ -579,13 +584,17 @@ class ApkModeActivity : AppCompatActivity() {
                     // mỗi worker có AI riêng (client ML Kit) nhưng CHUNG bộ nhớ dịch
                     // v2.4.0: chuỗi đầy đủ 5 lớp theo cài đặt (bộ nhớ -> khớp mờ
                     // -> ML Kit -> Lingva -> AI) — nguồn online chỉ có khi bật
+                    val chain = ProviderChain.standardOnline(
+                        memory, effectiveSource, targetLang, translator, online, http, onDevice
+                    )
+                    val zhChain = zhTranslator?.let {
+                        ProviderChain.standardOnline(memory, "zh", targetLang, it, online, http, onDevice)
+                    }
                     val engine = TranslationEngine(
-                        ProviderChain.standardOnline(memory, effectiveSource, targetLang, translator, online, http),
+                        chain,
                         maskPolicy = sharedMaskPolicy,
                         qaSink = report,
-                        zhTranslator = zhTranslator?.let {
-                            ProviderChain.standardOnline(memory, "zh", targetLang, it, online, http)
-                        },
+                        zhTranslator = zhChain,
                         targetLang = targetLang
                     )
                     try {
@@ -617,6 +626,10 @@ class ApkModeActivity : AppCompatActivity() {
                             currentPreview = prev(u.originalBody)
                         }
                     } finally {
+                        // Đóng chuỗi NHẢ engine on-device về bể — đóng trước bộ
+                        // dịch lõi, mọi close() đều idempotent nên vô hại
+                        chain.close()
+                        zhChain?.close()
                         translator.close()
                         zhTranslator?.close()
                     }
@@ -650,14 +663,18 @@ class ApkModeActivity : AppCompatActivity() {
                     launch(Dispatchers.IO) {
                         val translator = MlKitTranslator(effectiveSource, targetLang)
                         val zhTranslator = if (hasHan) MlKitTranslator("zh", targetLang) else null
-                        // v2.3.0: sweep cũng đi qua chuỗi nhà cung cấp (bộ nhớ -> AI)
+                        // v3.0.0: sweep cũng đi qua chuỗi đầy đủ kèm nguồn on-device
+                        val chain = ProviderChain.standardOnline(
+                            memory, effectiveSource, targetLang, translator, online, http, onDevice
+                        )
+                        val zhChain = zhTranslator?.let {
+                            ProviderChain.standardOnline(memory, "zh", targetLang, it, online, http, onDevice)
+                        }
                         val engine = TranslationEngine(
-                            ProviderChain.standardOnline(memory, effectiveSource, targetLang, translator, online, http),
+                            chain,
                             maskPolicy = sharedMaskPolicy,
                             qaSink = report,
-                            zhTranslator = zhTranslator?.let {
-                                ProviderChain.standardOnline(memory, "zh", targetLang, it, online, http)
-                            },
+                            zhTranslator = zhChain,
                             targetLang = targetLang
                         )
                         try {
@@ -675,6 +692,8 @@ class ApkModeActivity : AppCompatActivity() {
                                 }
                             }
                         } finally {
+                            chain.close()
+                            zhChain?.close()
                             translator.close()
                             zhTranslator?.close()
                         }
