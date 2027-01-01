@@ -31,10 +31,18 @@ data class OnlineSettings(
     val lingvaHost: String,
     val aiEndpoint: String,
     val aiApiKey: String,
-    val aiModel: String
+    val aiModel: String,
+    // v3.0.0 — AI trên thiết bị (Google AI Edge, Gemma 3): có mặc định để
+    // các code cũ dựng ảnh cài đặt theo tên không bị hỏng
+    val onDeviceEnabled: Boolean = false,
+    val onDeviceModelPath: String = ""
 ) {
     val aiConfigured: Boolean
         get() = aiEndpoint.isNotBlank() && aiApiKey.isNotBlank() && aiModel.isNotBlank()
+
+    /** v3.0.0 — AI trên thiết bị đã bật CÓ mô hình? */
+    val onDeviceAiConfigured: Boolean
+        get() = onDeviceEnabled && onDeviceModelPath.isNotBlank()
 
     companion object {
         const val DEFAULT_LINGVA_HOST = "lingva.ml"
@@ -45,7 +53,9 @@ data class OnlineSettings(
             lingvaHost = DEFAULT_LINGVA_HOST,
             aiEndpoint = "",
             aiApiKey = "",
-            aiModel = ""
+            aiModel = "",
+            onDeviceEnabled = false,
+            onDeviceModelPath = ""
         )
     }
 }
@@ -58,6 +68,9 @@ class SettingsStore(private val context: Context) {
         val AI_ENDPOINT = stringPreferencesKey("ai_endpoint")
         val AI_API_KEY = stringPreferencesKey("ai_api_key")
         val AI_MODEL = stringPreferencesKey("ai_model")
+        // v3.0.0 — AI trên thiết bị (Google AI Edge)
+        val ON_DEVICE_ENABLED = booleanPreferencesKey("on_device_ai_enabled")
+        val ON_DEVICE_MODEL_PATH = stringPreferencesKey("on_device_model_path")
     }
 
     suspend fun snapshot(): OnlineSettings {
@@ -69,7 +82,9 @@ class SettingsStore(private val context: Context) {
                     ?: OnlineSettings.DEFAULT_LINGVA_HOST,
                 aiEndpoint = p[Keys.AI_ENDPOINT] ?: "",
                 aiApiKey = p[Keys.AI_API_KEY] ?: "",
-                aiModel = p[Keys.AI_MODEL] ?: ""
+                aiModel = p[Keys.AI_MODEL] ?: "",
+                onDeviceEnabled = p[Keys.ON_DEVICE_ENABLED] ?: false,
+                onDeviceModelPath = p[Keys.ON_DEVICE_MODEL_PATH] ?: ""
             )
         }.getOrDefault(OnlineSettings.OFFLINE_ONLY)
     }
@@ -95,6 +110,19 @@ class SettingsStore(private val context: Context) {
                 it[Keys.AI_ENDPOINT] = endpoint.trim()
                 it[Keys.AI_API_KEY] = apiKey.trim()
                 it[Keys.AI_MODEL] = model.trim()
+            }
+        }
+    }
+
+    /**
+     * v3.0.0 — lưu cấu hình AI trên thiết bị: bật/tắt + đường dẫn file mô hình
+     * (.task) đã sao chép vào bộ nhớ riêng của app (filesDir/models).
+     */
+    suspend fun setOnDeviceAiConfig(enabled: Boolean, modelPath: String) {
+        runCatching {
+            context.settingsDataStore.edit {
+                it[Keys.ON_DEVICE_ENABLED] = enabled
+                it[Keys.ON_DEVICE_MODEL_PATH] = modelPath.trim()
             }
         }
     }
