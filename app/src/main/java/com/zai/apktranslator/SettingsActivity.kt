@@ -5,6 +5,7 @@ import android.net.Uri
 import android.os.Bundle
 import android.widget.Button
 import android.widget.EditText
+import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
@@ -40,6 +41,9 @@ import java.io.File
  *
  * v2.6.0 — thêm XUẤT/NHẬP BỘ NHỚ DỊCH (TMX/CSV): bản dịch chuẩn đã chấm
  * dùng lại cho APK khác, sao lưu, sửa bằng bảng tính rồi nhập lại.
+ *
+ * v3.0.0 — thêm AI TRÊN THIẾT BẠI (Google AI Edge): bật/tắt nguồn Gemma 3
+ * + SAF chọn file mô hình .task tự sao chép vào bộ nhớ riêng của app.
  */
 class SettingsActivity : AppCompatActivity() {
 
@@ -49,6 +53,20 @@ class SettingsActivity : AppCompatActivity() {
     ) { uri: Uri? ->
         if (uri != null) importFromUri(uri)
     }
+
+    /**
+     * v3.0.0 — chọn file mô hình Gemma (.task) qua SAF rồi sao chép vào bộ
+     * nhớ riêng của app (filesDir/models): MediaPipe cần đường dẫn filesystem
+     * thật (content:// không đọc được từ native), sao chép 1 lần khi chọn.
+     */
+    private val pickModelFile = registerForActivityResult(
+        ActivityResultContracts.OpenDocument()
+    ) { uri: Uri? ->
+        if (uri != null) importModelFile(uri)
+    }
+
+    /** Đường dẫn mô hình AI trên thiết bị đã chọn (lưu cùng nút Lưu). */
+    private var onDeviceModelPath: String = ""
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -61,6 +79,9 @@ class SettingsActivity : AppCompatActivity() {
         val editAiKey = findViewById<EditText>(R.id.editAiKey)
         val editAiModel = findViewById<EditText>(R.id.editAiModel)
         val btnSave = findViewById<Button>(R.id.btnSaveSettings)
+        // v3.0.0 — AI trên thiết bị
+        val swOnDevice = findViewById<MaterialSwitch>(R.id.swOnDevice)
+        val txtOnDeviceStatus = findViewById<TextView>(R.id.txtOnDeviceStatus)
 
         // Nạp cài đặt hiện tại (DataStore đọc qua Flow — chạy trong lifecycleScope)
         lifecycleScope.launch {
@@ -70,6 +91,9 @@ class SettingsActivity : AppCompatActivity() {
             editAiEndpoint.setText(snap.aiEndpoint)
             editAiKey.setText(snap.aiApiKey)
             editAiModel.setText(snap.aiModel)
+            swOnDevice.isChecked = snap.onDeviceEnabled
+            onDeviceModelPath = snap.onDeviceModelPath
+            txtOnDeviceStatus.text = onDeviceStatusLabel(onDeviceModelPath)
         }
 
         btnSave.setOnClickListener {
@@ -84,6 +108,8 @@ class SettingsActivity : AppCompatActivity() {
                     settings.setOnlineEnabled(onlineEnabled)
                     settings.setLingvaHost(lingvaHost)
                     settings.setAiConfig(aiEndpoint, aiKey, aiModel)
+                    // v3.0.0 — AI trên thiết bị: bật/tắt + đường dẫn mô hình
+                    settings.setOnDeviceAiConfig(swOnDevice.isChecked, onDeviceModelPath)
                 }.onSuccess {
                     Toast.makeText(this@SettingsActivity, R.string.settings_saved, Toast.LENGTH_SHORT).show()
                     finish()
@@ -177,6 +203,63 @@ class SettingsActivity : AppCompatActivity() {
         findViewById<Button>(R.id.btnExportCsv).setOnClickListener { doExport("csv") }
         findViewById<Button>(R.id.btnImportTm).setOnClickListener {
             pickTmFile.launch(arrayOf("*/*"))
+        }
+
+        // v3.0.0 — chọn file mô hình Gemma (.task) cho AI trên thiết bị
+        findViewById<Button>(R.id.btnPickModel).setOnClickListener {
+            pickModelFile.launch(arrayOf("*/*"))
+        }
+    }
+
+    /** Nhãn trạng thái mô hình trên thiết bị: có file + dung lượng MB. */
+    private fun onDeviceStatusLabel(path: String): String {
+        val file = if (path.isBlank()) null else File(path)
+        return if (file != null && file.isFile) {
+            getString(
+                R.string.settings_on_device_status_fmt,
+                file.name, file.length() / (1024 * 1024)
+            )
+        } else {
+            getString(R.string.settings_on_device_status_none)
+        }
+    }
+
+    /**
+     * v3.0.0 — sao chép file mô hình người dùng chọn (SAF) vào bộ nhớ riêng
+     * của app (filesDir/models): MediaPipe LlmInference chỉ đọc đường dẫn
+     * filesystem thật. Mô hình cũ bị xóa trước khi chép mô hình mới (một app
+     * chỉ cần 1 mô hình — tránh phình bộ nhớ với file ~530 MB).
+     */
+    private fun importModelFile(uri: Uri) {
+        val txtStatus = findViewById<TextView>(R.id.txtOnDeviceStatus)
+        txtStatus.text = getString(R.string.settings_on_device_copying)
+        lifecycleScope.launch {
+            val copied = withContext(Dispatchers.IO) {
+                runCatching {
+                    val modelsDir = File(applicationContext.filesDir, "models")
+                        .apply { mkdirs() }
+                    modelsDir.listFiles()?.forEach { it.delete() }
+                    val name = Exchange.displayName(applicationContext, uri)
+                        ?.takeIf { it.isNotBlank() } ?: "model.task"
+                    val dest = File(modelsDir, name)
+                    contentResolver.openInputStream(uri)?.use { input ->
+                        dest.outputStream().use { output -> input.copyTo(output, 1 shl 20) }
+                    } ?: error("Không mở được file mô hình")
+                    dest
+                }.getOrNull()
+            }
+            when {
+                copied == null -> {
+                    onDeviceModelPath = ""
+                    txtStatus.text = getString(R.string.settings_on_device_copy_failed)
+                    Toast.makeText(this@SettingsActivity, R.string.settings_on_device_copy_failed, Toast.LENGTH_SHORT).show()
+                }
+                else -> {
+                    onDeviceModelPath = copied.absolutePath
+                    txtStatus.text = getString(R.string.settings_on_device_copy_done)
+                    Toast.makeText(this@SettingsActivity, R.string.settings_on_device_copy_done, Toast.LENGTH_SHORT).show()
+                }
+            }
         }
     }
 
