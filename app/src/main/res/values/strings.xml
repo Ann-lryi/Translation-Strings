@@ -150,6 +150,7 @@
     <string name="stats_source_fuzzy">So khớp mờ (bản dịch gần giống)</string>
     <string name="stats_source_mlkit">AI on-device (ML Kit)</string>
     <string name="stats_source_dict">Từ điển offline cứu box</string>
+    <string name="stats_source_on_device_ai">AI trên thiết bị (Gemma — Google AI Edge)</string>
     <string name="stats_source_lingva">Lingva (online miễn phí)</string>
     <string name="stats_source_ai">AI endpoint (OpenAI-compatible)</string>
     <string name="stats_source_miss">Không dịch được</string>
@@ -205,4 +206,14 @@
     <string name="settings_tm_export_failed">Xuất thất bại — thử lại.</string>
     <string name="settings_tm_import_done_fmt">Đã nhập %1$d bản dịch vào bộ nhớ dịch.</string>
     <string name="settings_tm_import_failed">Không đọc được file — hãy chọn file .tmx hoặc .csv hợp lệ.</string>
+    <!-- ================= v3.0.0 — AI trên thiết bị (Google AI Edge, Gemma 3) ================= -->
+    <string name="settings_on_device_title">AI TRÊN THIẾT BẠI (GOOGLE AI EDGE)</string>
+    <string name="settings_on_device_label">Dịch bằng LLM Gemma 3 chạy ngay trong máy — không cần mạng, không gửi dữ liệu đi đâu</string>
+    <string name="settings_on_device_hint_text">Chuỗi nguồn: Bộ nhớ → So khớp mờ → ML Kit → AI TRÊN THIẾT BẠI → Lingva → AI cloud. Tải mô hình Gemma 3 1B (.task, ~530 MB) từ Hugging Face nhóm litert-community một lần rồi chọn file bên dưới. Yêu cầu: Android 12+ và máy từ 4 GB RAM trở lên (máy yếu hơn nguồn này tự ẩn — không ảnh hưởng gì).</string>
+    <string name="settings_on_device_pick">Chọn file mô hình (.task)…</string>
+    <string name="settings_on_device_status_none">Chưa có mô hình — hãy tải Gemma 3 1B .task rồi chọn file.</string>
+    <string name="settings_on_device_status_fmt">Mô hình sẵn sàng: %1$s (%2$d MB)</string>
+    <string name="settings_on_device_copying">Đang sao chép mô hình vào bộ nhớ riêng của app…</string>
+    <string name="settings_on_device_copy_done">Mô hình đã sẵn sàng — bật nguồn phía trên để dùng.</string>
+    <string name="settings_on_device_copy_failed">Sao chép mô hình thất bại — thử lại.</string>
 </resources>
