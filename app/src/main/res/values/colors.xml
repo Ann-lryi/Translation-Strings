@@ -1,6 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- Bảng màu Material 3 cho ApkTranslator (chủ đề sáng) -->
+    <!-- Bảng màu Material 3 cho ApkTranslator (chủ đề sáng).
+         v3.1.0 — bổ sung các tầng surface-container (thiết kế tonal: thay
+         viền stroke bằng nền tông màu, theo hướng dẫn M3 + xu hướng
+         dark-first tokens) và các màu thương hiệu gradient/chip. -->
     <color name="primary">#4F46E5</color>
     <color name="on_primary">#FFFFFF</color>
     <color name="primary_container">#E0E7FF</color>
@@ -20,6 +23,24 @@
     <color name="on_surface_variant">#5B5B6B</color>
     <color name="outline">#DCDCE8</color>
     <color name="track">#E4E4EF</color>
+
+    <!-- v3.1.0 — tầng surface tonal (M3): card nền tông thay vì card trắng + viền -->
+    <color name="surface_container_low">#F2F2FA</color>
+    <color name="surface_container">#EDEDF7</color>
+    <color name="surface_container_high">#E6E6F1</color>
+
+    <!-- v3.1.0 — thương hiệu gradient (giống icon: tím -> xanh) cho CTA + logo chip -->
+    <color name="gradient_start">#6D5BF0</color>
+    <color name="gradient_end">#2BA6E8</color>
+
+    <!-- v3.1.0 — màu chấm cho chip chuỗi dịch 6 lớp (trust states: nhìn là
+         biết từng nguồn dịch đóng vai trò gì) -->
+    <color name="chip_dot_memory">#22C55E</color>
+    <color name="chip_dot_fuzzy">#F59E0B</color>
+    <color name="chip_dot_mlkit">#3B82F6</color>
+    <color name="chip_dot_ondevice">#8B5CF6</color>
+    <color name="chip_dot_lingva">#14B8A6</color>
+    <color name="chip_dot_cloud">#EC4899</color>
 
     <color name="success">#2E7D32</color>
     <color name="error">#C62828</color>

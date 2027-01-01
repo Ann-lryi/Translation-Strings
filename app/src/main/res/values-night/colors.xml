@@ -1,6 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- Bảng màu Material 3 (chủ đề tối) -->
+    <!-- Bảng màu Material 3 (chủ đề tối) — v3.1.0 bổ sung các token mới:
+         tầng surface-container (thiết kế tonal), gradient thương hiệu và
+         màu chấm chip chuỗi dịch 6 lớp; giữ nguyên bảng tối gốc. -->
     <color name="primary">#A5B4FC</color>
     <color name="on_primary">#1E1B4B</color>
     <color name="primary_container">#3730A3</color>
@@ -20,6 +22,23 @@
     <color name="on_surface_variant">#9EA0B5</color>
     <color name="outline">#2C2F3F</color>
     <color name="track">#2C2F3F</color>
+
+    <!-- v3.1.0 — tầng surface tonal (M3): card nền tông thay vì card + viền -->
+    <color name="surface_container_low">#191B26</color>
+    <color name="surface_container">#1F2130</color>
+    <color name="surface_container_high">#252838</color>
+
+    <!-- v3.1.0 — thương hiệu gradient (giống icon: tím -> xanh) cho CTA + logo chip -->
+    <color name="gradient_start">#6D5BF0</color>
+    <color name="gradient_end">#2BA6E8</color>
+
+    <!-- v3.1.0 — màu chấm cho chip chuỗi dịch 6 lớp (trust states) -->
+    <color name="chip_dot_memory">#4ADE80</color>
+    <color name="chip_dot_fuzzy">#FBBF24</color>
+    <color name="chip_dot_mlkit">#60A5FA</color>
+    <color name="chip_dot_ondevice">#A78BFA</color>
+    <color name="chip_dot_lingva">#2DD4BF</color>
+    <color name="chip_dot_cloud">#F472B6</color>
 
     <color name="success">#81C784</color>
     <color name="error">#EF9A9A</color>

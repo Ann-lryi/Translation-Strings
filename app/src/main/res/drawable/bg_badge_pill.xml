@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<shape xmlns:android="http://schemas.android.com/apk/res/android"
+    android:shape="rectangle">
+    <!-- v3.1.0 — badge pill cho trust states trong feed dịch ("ĐÃ DỊCH" /
+         "GIỮ NGUYÊN"): viền mảnh, nền trong suốt, chữ màu theo trạng thái
+         (xanh lá = đã dịch, hổ phách = giữ nguyên) -->
+    <corners android:radius="9dp" />
+    <stroke
+        android:width="1dp"
+        android:color="@color/track" />
+    <solid android:color="@android:color/transparent" />
+</shape>

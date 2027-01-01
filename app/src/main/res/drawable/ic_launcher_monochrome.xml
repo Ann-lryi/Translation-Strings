@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- v3.1.0 — lớp monochrome cho themed icon (Android 13+): icon launcher
+         đổi màu theo wallpaper hệ thống. Chỉ outline 2 bong bóng + tia sáng,
+         alpha trắng — hệ thống tự tô màu. -->
+    <path
+        android:strokeColor="#FFFFFFFF"
+        android:strokeWidth="2.5"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:pathData="M40,36h18a6,6 0,0 1,6 6v14a6,6 0,0 1,-6 6h-8l-7,6v-6h-3a6,6 0,0 1,-6 -6v-14a6,6 0,0 1,6 -6z" />
+    <path
+        android:strokeColor="#FFFFFFFF"
+        android:strokeWidth="2.5"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:pathData="M63,47h12a5,5 0,0 1,5 5v9a5,5 0,0 1,-5 5h-1v5l-5,-5h-6a5,5 0,0 1,-5 -5v-9a5,5 0,0 1,5 -5z" />
+    <path
+        android:strokeColor="#FFFFFFFF"
+        android:strokeWidth="2.5"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:pathData="M68,57h9M74.5,54.5L77,57l-2.5,2.5" />
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M72,36l1.6,4.6 4.6,1.6 -4.6,1.6 -1.6,4.6 -1.6,-4.6 -4.6,-1.6 4.6,-1.6z" />
+    <!-- Chữ A nguồn (outline mảnh) -->
+    <path
+        android:strokeColor="#FFFFFFFF"
+        android:strokeWidth="2"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:pathData="M44,42.5h3.6l5.2,12.8M44,42.5l-5.2,12.8M41.9,50.6h8.2" />
+</vector>

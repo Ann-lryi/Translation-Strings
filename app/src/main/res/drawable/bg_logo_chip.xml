@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<shape xmlns:android="http://schemas.android.com/apk/res/android"
+    android:shape="rectangle">
+    <!-- v3.1.0 — khung logo ở header: chip gradient bo 18dp, icon launcher
+         đặt đè lên giữa (hero nhẹ nhàng, không gianá lận glow) -->
+    <gradient
+        android:angle="45"
+        android:startColor="@color/gradient_start"
+        android:endColor="@color/gradient_end" />
+    <corners android:radius="18dp" />
+</shape>

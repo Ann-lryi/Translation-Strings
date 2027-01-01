@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- v3.1.0 — foreground adaptive icon: 2 bong bóng chat (nguồn + đích) +
+         tia sáng AI, nội dung gói trong vùng an toàn 66dp của adaptive icon
+         (mọi góc cách tâm (54,54) tối đa ~33dp, không bị mặt nạ tròn cắt).
+         Vẽ lại cân đối hơn bản cũ: bong bóng chính to hơn, bong bóng đích
+         mờ 55% tạo chiều sâu, tia sáng 4 cánh cho cảm giác "AI". -->
+    <!-- Bong bóng nguồn (trắng đặc) + chữ A màu thương hiệu -->
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M40,36h18a6,6 0,0 1,6 6v14a6,6 0,0 1,-6 6h-8l-7,6v-6h-3a6,6 0,0 1,-6 -6v-14a6,6 0,0 1,6 -6z" />
+    <path
+        android:fillColor="#FF4F46E5"
+        android:pathData="M44,42.5h3.6l5.2,12.8h-2.8l-1.1,-2.9h-5.9l-1.1,2.9h-2.8l5.2,-12.8zM46.9,46.2l-2,5h4z" />
+    <!-- Bong bóng đích (trắng 55%) + mũi tên dịch -->
+    <path
+        android:fillAlpha="0.55"
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M63,47h12a5,5 0,0 1,5 5v9a5,5 0,0 1,-5 5h-1v5l-5,-5h-6a5,5 0,0 1,-5 -5v-9a5,5 0,0 1,5 -5z" />
+    <path
+        android:strokeColor="#FF2BA6E8"
+        android:strokeWidth="2"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:pathData="M68,57h9M74.5,54.5L77,57l-2.5,2.5" />
+    <!-- Tia sáng AI 4 cánh -->
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M72,36l1.6,4.6 4.6,1.6 -4.6,1.6 -1.6,4.6 -1.6,-4.6 -4.6,-1.6 4.6,-1.6z" />
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:fillAlpha="0.9"
+        android:pathData="M82.5,31l0.7,1.9 1.9,0.7 -1.9,0.7 -0.7,1.9 -0.7,-1.9 -1.9,-0.7 1.9,-0.7z" />
+</vector>

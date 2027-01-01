@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- v3.1.0 — adaptive icon (API 26+): nền gradient + foreground bong bóng
+         + monochrome cho themed icon Android 13+. Đặt trong drawable-anydpi-v26
+         nên máy cũ vẫn dùng drawable/ic_launcher.xml vector tròn như trước,
+         không cần PNG theo mật độ. -->
+    <background android:drawable="@drawable/ic_launcher_background" />
+    <foreground android:drawable="@drawable/ic_launcher_foreground" />
+    <monochrome android:drawable="@drawable/ic_launcher_monochrome" />
+</adaptive-icon>

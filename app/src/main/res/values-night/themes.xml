@@ -1,5 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <!-- v3.1.0 — theme tối: icon status bar SÁNG trên nền tối. Màu sắc mọi
+         chỗ khác tự nhận từ values-night/colors.xml, không cần khai báo lại. -->
     <style name="Theme.ApkTranslator" parent="Theme.Material3.DayNight.NoActionBar">
         <item name="android:windowLightStatusBar">false</item>
     </style>

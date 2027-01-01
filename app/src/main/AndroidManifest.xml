@@ -25,9 +25,17 @@
         android:name=".App"
         android:allowBackup="true"
         android:icon="@drawable/ic_launcher"
+        android:roundIcon="@drawable/ic_launcher_round"
         android:label="@string/app_name"
         android:supportsRtl="true"
         android:theme="@style/Theme.ApkTranslator">
+
+        <!--
+            v3.1.0 — icon launcher ADAPTIVE (drawable-anydpi-v26, API 26+):
+            được launcher che mặt nạ tự động, Android 13+ có thêm themed icon
+            theo wallpaper qua lớp monochrome; máy cũ (< API 26) vẫn dùng
+            drawable/ic_launcher.xml vector tròn như trước.
+        -->
 
         <!--
             v2.6.0 — android:name=".App": Application class bật MATERIAL YOU
