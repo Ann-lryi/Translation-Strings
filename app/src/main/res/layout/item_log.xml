@@ -6,17 +6,28 @@
     android:paddingTop="5dp"
     android:paddingBottom="5dp">
 
+    <!-- v3.1.0 — trust state dạng badge pill thay chấm "●": ĐÃ DỊCH (xanh) /
+         GIỮ NGUYÊN (hổ phách) — màu chữ do LogAdapter đặt theo trạng thái -->
     <TextView
         android:id="@+id/txtLogDot"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
+        android:layout_gravity="center_vertical"
+        android:background="@drawable/bg_badge_pill"
+        android:gravity="center"
+        android:minWidth="52dp"
+        android:paddingStart="8dp"
+        android:paddingTop="3dp"
         android:paddingEnd="8dp"
-        android:text="●"
-        android:textSize="12sp" />
+        android:paddingBottom="3dp"
+        android:text="@string/log_badge_done"
+        android:textSize="9sp"
+        android:textStyle="bold" />
 
     <LinearLayout
         android:layout_width="0dp"
         android:layout_height="wrap_content"
+        android:layout_marginStart="10dp"
         android:layout_weight="1"
         android:orientation="vertical">
 
@@ -33,9 +44,9 @@
             android:id="@+id/txtLogDst"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
+            android:layout_marginTop="1dp"
             android:ellipsize="end"
             android:maxLines="2"
-            android:textColor="?attr/colorOnSurface"
             android:textSize="14sp" />
     </LinearLayout>
 </LinearLayout>
